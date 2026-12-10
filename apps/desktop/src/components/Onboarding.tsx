@@ -1,8 +1,17 @@
-import { useEffect, useState } from "react";
-import { Check, Download, Mic, ArrowRight, Sparkles } from "lucide-react";
-import { api, isTauriRuntime, listenEvent } from "../tauriApi";
-import type { RmsPayload } from "../types";
-import type { AppSettings, OverlayStyle, AudioDeviceInfo, DownloadProgressEvent, ModelDescriptor } from "../types";
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, Cloud, Download, Mic, Sparkles } from "lucide-react";
+import { api, isTauriRuntime, listenEvent, type DictationStatusPayload } from "../tauriApi";
+import type {
+  AppSettings,
+  AudioDeviceInfo,
+  CleanupMode,
+  DownloadProgressEvent,
+  ModelDescriptor,
+  RmsPayload,
+} from "../types";
+import { formatShortcut } from "../customization";
+import { lookFromSettings } from "./Capsule";
+import { AppearancePicker, Field, OverlayPreview, ShortcutRecorder, Toggle } from "./Customize";
 
 interface OnboardingProps {
   settings: AppSettings;
@@ -11,117 +20,55 @@ interface OnboardingProps {
   onModelsChanged: (models: ModelDescriptor[]) => void;
 }
 
-export function Onboarding({
-  settings,
-  models,
-  onComplete,
-  onModelsChanged,
-}: OnboardingProps) {
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
-  const [selectedDevice, setSelectedDevice] = useState(settings.inputDevice);
-  const [micActive, setMicActive] = useState(false);
-  const [micBars, setMicBars] = useState<number[]>(Array(12).fill(0.15));
-  const [downloading, setDownloading] = useState(false);
-  const [downloadPct, setDownloadPct] = useState(0);
-  const [practiceRaw, setPracticeRaw] = useState(
-    "um hey team i i think we should ship better whisper comma right after lunch question mark",
-  );
-  const [practiceClean, setPracticeClean] = useState("");
-  const [micError, setMicError] = useState<string | null>(null);
-  const [downloadError, setDownloadError] = useState<string | null>(null);
-  const [overlayStyle, setOverlayStyle] = useState<OverlayStyle>(settings.overlayStyle ?? "capsule");
-  const shortcutLabel = settings.shortcut.replace(/Control/g, "Ctrl").split("+").join(" + ");
+const STEPS = ["Welcome", "Microphone", "Speech engine", "Shortcut", "Look & pet", "Writing style", "Startup", "Try it"] as const;
+type StepIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
-  const parakeet = models.find((m) => m.id === "parakeet-tdt-v3") || models[0];
+const SAMPLE_SPEECH = "um so i i think we should uh ship the new build comma right after lunch question mark scratch that after the standup period";
 
-  useEffect(() => {
-    api.listInputDevices().then(setDevices);
-  }, []);
+export function Onboarding({ settings, models, onComplete, onModelsChanged }: OnboardingProps) {
+  const [step, setStep] = useState<StepIndex>(0);
+  const [draft, setDraft] = useState<AppSettings>(settings);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  // Real microphone level test: streams RMS bars from the selected WASAPI device.
-  // (In the plain-browser preview there is no mic access, so it falls back to a demo wave.)
-  useEffect(() => {
-    if (!micActive) {
-      setMicBars(Array(12).fill(0.15));
+  const patch = (p: Partial<AppSettings>) => setDraft((d) => ({ ...d, ...p }));
+
+  /** Persist the draft so the real hotkey/overlay update live; stays on the step on failure. */
+  async function persist(extra: Partial<AppSettings> = {}): Promise<AppSettings | null> {
+    setSaving(true);
+    try {
+      const saved = await api.updateSettings({ ...draft, ...extra });
+      setDraft(saved);
+      setError(null);
+      return saved;
+    } catch (err) {
+      setError(String(err));
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function next() {
+    if (step === STEPS.length - 1) {
+      const saved = await persist({ onboardingCompleted: true });
+      if (saved) onComplete(saved);
       return;
     }
-    if (!isTauriRuntime()) {
-      const timer = window.setInterval(() => {
-        setMicBars((prev) =>
-          prev.map((_, i) => Math.min(1, Math.max(0.14, Math.abs(Math.sin(Date.now() / 160 + i * 0.6))))),
-        );
-      }, 90);
-      return () => window.clearInterval(timer);
-    }
-
-    let unlisten: (() => void) | undefined;
-    let cancelled = false;
-    setMicError(null);
-    listenEvent<RmsPayload>("mictest://rms", (p) => {
-      if (p.bars?.length === 12) setMicBars(p.bars);
-    }).then((fn) => {
-      if (cancelled) fn();
-      else unlisten = fn;
-    });
-    api.startMicTest(selectedDevice).catch((err) => {
-      setMicError(String(err));
-      setMicActive(false);
-    });
-    return () => {
-      cancelled = true;
-      unlisten?.();
-      api.stopMicTest();
-    };
-  }, [micActive, selectedDevice]);
-
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    listenEvent<DownloadProgressEvent>("models://download-progress", (ev) => {
-      if (ev.modelId === parakeet?.id) {
-        setDownloadPct(Math.round(ev.percent));
-      }
-    }).then((fn) => {
-      unlisten = fn;
-    });
-    return () => unlisten?.();
-  }, [parakeet?.id]);
-
-  async function handleDownloadParakeet() {
-    if (!parakeet || downloading) return;
-    setDownloading(true);
-    setDownloadPct(4);
-    setDownloadError(null);
-    try {
-      await api.downloadModel(parakeet.id, (ev) => setDownloadPct(Math.round(ev.percent)));
-      setDownloadPct(100);
-    } catch (err) {
-      setDownloadError(String(err));
-    } finally {
-      onModelsChanged(await api.listModels());
-      setDownloading(false);
-    }
+    if (step > 0 && !(await persist())) return;
+    setStep((s) => (s + 1) as StepIndex);
   }
 
-  async function runPracticeCleanup() {
-    const res = await api.testCleanup(practiceRaw, "light", "work");
-    setPracticeClean(res.cleanedText);
-  }
-
-  async function finishSetup() {
-    const updated = await api.updateSettings({
-      ...settings,
-      inputDevice: selectedDevice,
-      overlayStyle,
-      onboardingCompleted: true,
-    });
-    onComplete(updated);
+  async function skipAll() {
+    const saved = await persist({ onboardingCompleted: true });
+    if (saved) onComplete(saved);
   }
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-8">
-      <div className="w-full max-w-[600px] bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl p-8">
-        <div className="flex items-center justify-between mb-8">
+    <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-6">
+      <div className="w-full max-w-[660px] bg-white border border-[#E5E7EB] rounded-2xl shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+        {/* header */}
+        <div className="flex items-center justify-between px-8 pt-7">
           <div className="flex items-center gap-2.5">
             <div className="h-7 w-7 rounded-lg bg-[#111111] flex items-center justify-center">
               <div className="flex items-center gap-[2px]">
@@ -130,292 +77,620 @@ export function Onboarding({
                 <span className="w-[2px] h-2.5 bg-white rounded-full" />
               </div>
             </div>
-            <span className="text-[15px] font-semibold tracking-tight text-[#111111]">
-              BetterWispr
-            </span>
+            <span className="text-[15px] font-semibold tracking-tight text-[#111111]">BetterWispr</span>
           </div>
+          <span className="font-mono-code text-[11px] text-[#6B7280]">
+            {String(step + 1).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")} · {STEPS[step]}
+          </span>
+        </div>
+        <div className="mx-8 mt-4 flex gap-1" aria-hidden>
+          {STEPS.map((_, i) => (
+            <span
+              key={i}
+              className="h-1 flex-1 rounded-full transition-colors duration-300"
+              style={{ backgroundColor: i <= step ? "#111111" : "#E5E7EB" }}
+            />
+          ))}
+        </div>
 
-          <div className="flex items-center gap-2 font-mono-code text-[11px] text-[#6B7280]">
-            {[1, 2, 3].map((n) => (
+        <div className="px-8 pt-7 pb-2 min-h-[430px]">
+          {step === 0 && <WelcomeStep accent={draft.accentColor} pet={draft.pet} />}
+          {step === 1 && <MicStep device={draft.inputDevice} onDevice={(inputDevice) => patch({ inputDevice })} />}
+          {step === 2 && <ModelStep draft={draft} models={models} patch={patch} onModelsChanged={onModelsChanged} />}
+          {step === 3 && <ShortcutStep draft={draft} patch={patch} />}
+          {step === 4 && <LookStep draft={draft} patch={patch} />}
+          {step === 5 && <WritingStep draft={draft} patch={patch} />}
+          {step === 6 && <StartupStep draft={draft} patch={patch} />}
+          {step === 7 && <TryStep draft={draft} />}
+        </div>
+
+        {error && (
+          <div className="mx-8 mb-2 text-[12.5px] text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2">
+            {error}
+          </div>
+        )}
+
+        {/* footer nav */}
+        <div className="flex items-center justify-between px-8 py-5 border-t border-[#F3F4F6]">
+          {step === 0 ? (
+            <button type="button" onClick={skipAll} className="text-[13px] text-[#6B7280] hover:text-[#111111]">
+              Skip setup, use defaults
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setStep((s) => (s - 1) as StepIndex);
+              }}
+              className="inline-flex items-center gap-1.5 text-[13px] text-[#6B7280] hover:text-[#111111]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={next}
+            disabled={saving}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#111111] text-white text-[13.5px] font-medium hover:bg-[#262626] disabled:opacity-60"
+          >
+            {step === 0 ? "Let's set it up" : step === STEPS.length - 1 ? "Finish & open BetterWispr" : "Continue"}
+            {step === STEPS.length - 1 ? <Check className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type StepProps = { draft: AppSettings; patch: (p: Partial<AppSettings>) => void };
+
+function StepTitle({ title, sub }: { title: React.ReactNode; sub: string }) {
+  return (
+    <div className="mb-6">
+      <h1 className="font-display text-[32px] leading-[1.1] text-[#111111]">{title}</h1>
+      <p className="text-[14px] text-[#6B7280] mt-2 max-w-[520px]">{sub}</p>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ 0. welcome
+
+function WelcomeStep({ accent, pet }: { accent: string; pet: string }) {
+  return (
+    <div>
+      <div className="text-[44px] leading-none mb-5">
+        <span className="pet pet-idle">{pet || "👋"}</span>
+      </div>
+      <StepTitle
+        title="Talk instead of type, anywhere on Windows."
+        sub="Hold a shortcut, speak, let go. Your words are transcribed on this PC and pasted into whatever app you're in. Let's make it yours; it takes about two minutes."
+      />
+      <ul className="grid grid-cols-2 gap-2.5">
+        {[
+          ["Private by default", "Speech never leaves your computer."],
+          ["Your shortcut", "Any key combo you like."],
+          ["Your look", "Notch or capsule, any color, a pet."],
+          ["Your voice", "Pick how much cleanup you want."],
+        ].map(([t, d]) => (
+          <li key={t} className="p-3.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA]">
+            <div className="flex items-center gap-2 text-[13px] font-medium text-[#111111]">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} />
+              {t}
+            </div>
+            <div className="text-[12px] text-[#6B7280] mt-0.5">{d}</div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ 1. microphone
+
+function MicStep({ device, onDevice }: { device: string; onDevice: (d: string) => void }) {
+  const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
+  const [active, setActive] = useState(false);
+  const [bars, setBars] = useState<number[]>(Array(24).fill(0.1));
+  const [peak, setPeak] = useState(0);
+  const [micError, setMicError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.listInputDevices().then(setDevices);
+  }, []);
+
+  useEffect(() => {
+    if (!active) {
+      setBars(Array(24).fill(0.1));
+      return;
+    }
+    const push = (level: number) => {
+      setPeak((p) => Math.max(p, level));
+      setBars((prev) => [...prev.slice(1), Math.max(0.08, level)]);
+    };
+    if (!isTauriRuntime()) {
+      const t = window.setInterval(() => push(Math.abs(Math.sin(Date.now() / 210)) * 0.9), 70);
+      return () => window.clearInterval(t);
+    }
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    setMicError(null);
+    listenEvent<RmsPayload>("mictest://rms", (p) => {
+      if (p.bars?.length) push(Math.max(...p.bars));
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    api.startMicTest(device).catch((err) => {
+      setMicError(String(err));
+      setActive(false);
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+      api.stopMicTest();
+    };
+  }, [active, device]);
+
+  const heard = peak > 0.35;
+
+  return (
+    <div>
+      <StepTitle title="Which microphone?" sub="Pick your mic and say a few words. Audio stays on this PC." />
+      <Field label="Input device">
+        <select
+          value={device}
+          onChange={(e) => {
+            setPeak(0);
+            onDevice(e.target.value);
+          }}
+          className="w-full h-10 px-3 rounded-lg bg-[#FAFAFA] border border-[#E5E7EB] text-[13.5px] focus:outline-none focus:border-[#111111]"
+        >
+          <option value="default">System default microphone</option>
+          {devices.map((d) => (
+            <option key={d.name} value={d.name}>
+              {d.name} {d.isDefault ? "(Default)" : ""}
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      <div className="mt-4 p-4 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB]">
+        <div className="flex items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => {
+              setPeak(0);
+              setActive((v) => !v);
+            }}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium border transition-colors ${
+              active ? "bg-[#111111] text-white border-[#111111]" : "bg-white text-[#111111] border-[#E5E7EB] hover:border-[#111111]"
+            }`}
+          >
+            <Mic className="h-3.5 w-3.5" />
+            {active ? "Stop test" : "Test microphone"}
+          </button>
+          <div className="flex items-end gap-[3px] h-9 flex-1 justify-end">
+            {bars.map((b, i) => (
               <span
-                key={n}
-                className={`px-2 py-0.5 rounded border ${
-                  step === n
-                    ? "border-[#111111] bg-[#111111] text-white"
-                    : step > n
-                      ? "border-[#10B981]/30 bg-[#10B981]/10 text-[#10B981]"
-                      : "border-[#E5E7EB] bg-[#FAFAFA] text-[#6B7280]"
-                }`}
-              >
-                0{n}
-              </span>
+                key={i}
+                className="w-[4px] rounded-full transition-[height] duration-75"
+                style={{ height: `${Math.round(6 + b * 30)}px`, backgroundColor: active ? "#111111" : "#D1D5DB", opacity: 0.35 + b * 0.65 }}
+              />
             ))}
           </div>
         </div>
+        <div className="mt-3 text-[12.5px]">
+          {!active && !heard && <span className="text-[#6B7280]">Click Test microphone and say “testing, one two three”.</span>}
+          {active && !heard && <span className="text-[#6B7280]">Listening… speak normally.</span>}
+          {heard && (
+            <span className="inline-flex items-center gap-1.5 text-[#047857] font-medium">
+              <Check className="h-3.5 w-3.5" /> Sounds great, we can hear you.
+            </span>
+          )}
+        </div>
+      </div>
+      {micError && <p className="mt-3 text-[12.5px] text-[#B91C1C]">{micError}</p>}
+    </div>
+  );
+}
 
-        {step === 1 && (
-          <div>
-            <h1 className="font-display text-[36px] leading-[1.1] text-[#111111] mb-2">
-              Check your microphone
-            </h1>
-            <p className="text-[14px] text-[#6B7280] mb-6">
-              Audio is captured directly through Windows WASAPI and processed 100% locally. Nothing leaves your PC.
-            </p>
+// ------------------------------------------------------------------ 2. speech engine
 
-            <div className="space-y-4">
-              <div>
-                <label className="block text-[12px] font-medium text-[#6B7280] mb-1.5">
-                  Input device
-                </label>
-                <select
-                  value={selectedDevice}
-                  onChange={(e) => setSelectedDevice(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg bg-[#FAFAFA] border border-[#E5E7EB] text-[13.5px] text-[#111111] focus:outline-none focus:border-[#111111]"
-                >
-                  <option value="default">System Default Microphone (WASAPI)</option>
-                  {devices.map((d) => (
-                    <option key={d.name} value={d.name}>
-                      {d.name} {d.isDefault ? "(Default)" : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
+function ModelStep({
+  draft,
+  models,
+  patch,
+  onModelsChanged,
+}: StepProps & { models: ModelDescriptor[]; onModelsChanged: (m: ModelDescriptor[]) => void }) {
+  const [progress, setProgress] = useState<Record<string, number>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
-              <div className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB] flex items-center justify-between gap-4">
-                <button
-                  type="button"
-                  onClick={() => setMicActive((v) => !v)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium border transition-colors ${
-                    micActive
-                      ? "bg-[#111111] text-white border-[#111111]"
-                      : "bg-white text-[#111111] border-[#E5E7EB] hover:border-[#111111]"
-                  }`}
-                >
-                  <Mic className="h-3.5 w-3.5" />
-                  {micActive ? "Stop Mic Test" : "Test Microphone"}
-                </button>
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listenEvent<DownloadProgressEvent>("models://download-progress", (ev) =>
+      setProgress((p) => (ev.modelId in p ? { ...p, [ev.modelId]: Math.round(ev.percent) } : p)),
+    ).then((fn) => (unlisten = fn));
+    return () => unlisten?.();
+  }, []);
 
-                <div className="flex items-center gap-1 h-7">
-                  {micBars.map((b, i) => (
-                    <span
-                      key={i}
-                      className={`w-[3px] rounded-full transition-all duration-75 ${
-                        micActive ? "bg-[#10B981]" : "bg-[#D1D5DB]"
-                      }`}
-                      style={{ height: `${Math.round(b * 24)}px` }}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
+  async function download(id: string) {
+    setProgress((p) => ({ ...p, [id]: 1 }));
+    setErrors((e) => ({ ...e, [id]: "" }));
+    try {
+      await api.downloadModel(id, (ev) => setProgress((p) => ({ ...p, [id]: Math.round(ev.percent) })));
+      patch({ activeModelId: id, byok: { ...draft.byok, enabled: false } });
+    } catch (err) {
+      setErrors((e) => ({ ...e, [id]: String(err) }));
+    } finally {
+      setProgress((p) => {
+        const rest = { ...p };
+        delete rest[id];
+        return rest;
+      });
+      onModelsChanged(await api.listModels());
+    }
+  }
 
-            {micError && (
-              <p className="mt-3 text-[12.5px] text-[#B91C1C]">{micError}</p>
-            )}
+  const byok = draft.byok.enabled;
+  const choose = (id: string) => patch({ activeModelId: id, byok: { ...draft.byok, enabled: false } });
 
-            <div className="mt-8 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={finishSetup}
-                className="text-[13px] text-[#6B7280] hover:text-[#111111]"
-              >
-                Skip onboarding
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMicActive(false);
-                  setStep(2);
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#111111] text-white text-[13.5px] font-medium hover:bg-[#262626]"
-              >
-                Continue
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 2 && parakeet && (
-          <div>
-            <h1 className="font-display text-[36px] leading-[1.1] text-[#111111] mb-2">
-              Download local speech engine
-            </h1>
-            <p className="text-[14px] text-[#6B7280] mb-6">
-              Parakeet TDT v3 runs fast on Windows CPUs with live partial captions and 25 languages.
-            </p>
-
-            <div className="p-5 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB]">
+  return (
+    <div>
+      <StepTitle title="Choose a speech engine" sub="Engines run fully offline. Download one now; you can switch any time under Models." />
+      <div className="space-y-2.5">
+        {models.map((m) => {
+          const selected = !byok && draft.activeModelId === m.id;
+          const pct = progress[m.id];
+          return (
+            <div key={m.id} className={`p-4 rounded-xl border transition-colors ${selected ? "border-[#111111] bg-[#FAFAFA]" : "border-[#E5E7EB]"}`}>
               <div className="flex items-start justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <h2 className="text-[15px] font-semibold text-[#111111]">{parakeet.name}</h2>
-                    <span className="font-mono-code text-[10.5px] px-2 py-0.5 rounded bg-white border border-[#E5E7EB] text-[#111111]">
-                      Recommended
-                    </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[14px] font-semibold text-[#111111]">{m.name}</span>
+                    {m.recommended && (
+                      <span className="font-mono-code text-[10px] px-1.5 py-0.5 rounded bg-white border border-[#E5E7EB]">Recommended</span>
+                    )}
                   </div>
-                  <p className="text-[13px] text-[#6B7280]">{parakeet.description}</p>
-                </div>
-              </div>
-
-              <div className="mt-4 flex items-center gap-4 font-mono-code text-[11.5px] text-[#6B7280]">
-                <span>Disk: {parakeet.diskSizeMb} MB</span>
-                <span>RAM: {parakeet.ramUsageMb} MB</span>
-                <span>{parakeet.languages}</span>
-              </div>
-
-              <div className="mt-5">
-                {parakeet.installed ? (
-                  <div className="inline-flex items-center gap-2 text-[13px] font-medium text-[#10B981]">
-                    <Check className="h-4 w-4" />
-                    Installed and ready offline
-                  </div>
-                ) : downloading ? (
-                  <div className="space-y-2">
-                    <div className="flex justify-between font-mono-code text-[11.5px] text-[#6B7280]">
-                      <span>Downloading weights...</span>
-                      <span>{downloadPct}%</span>
-                    </div>
-                    <div className="w-full h-1.5 rounded-full bg-[#E5E7EB] overflow-hidden">
-                      <div
-                        className="h-full bg-[#111111] transition-all duration-150"
-                        style={{ width: `${downloadPct}%` }}
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleDownloadParakeet}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#111111] text-white text-[13px] font-medium hover:bg-[#262626]"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Download Parakeet TDT v3 ({parakeet.diskSizeMb} MB)
-                  </button>
-                )}
-                {downloadError && !downloading && (
-                  <p className="mt-3 text-[12.5px] text-[#B91C1C]">
-                    Download failed: {downloadError}. You can retry later from Dashboard → Models.
+                  <p className="text-[12.5px] text-[#6B7280] mt-0.5">{m.description}</p>
+                  <p className="font-mono-code text-[11px] text-[#9CA3AF] mt-1.5">
+                    {m.diskSizeMb} MB · {m.languages} · {m.streamingPartials ? "live captions" : "fast batch"}
                   </p>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-8 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className="text-[13px] text-[#6B7280] hover:text-[#111111]"
-              >
-                Back
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep(3)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#111111] text-white text-[13.5px] font-medium hover:bg-[#262626]"
-              >
-                Next: Practice Shortcut
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 3 && (
-          <div>
-            <h1 className="font-display text-[36px] leading-[1.1] text-[#111111] mb-2">
-              Hold <span className="font-mono-code text-[24px] px-2 py-0.5 rounded-md bg-[#FAFAFA] border border-[#E5E7EB]">{shortcutLabel}</span> to speak
-            </h1>
-            <p className="text-[14px] text-[#6B7280] mb-6">
-              Hold the shortcut in any Windows app, speak naturally, and release to paste cleaned text. Test the Light cleanup engine below.
-            </p>
-
-            <div className="mb-5">
-              <div className="text-[12px] font-medium text-[#6B7280] mb-2">Where should the listening indicator appear?</div>
-              <div className="grid grid-cols-2 gap-2.5">
-                {(
-                  [
-                    { id: "notch", title: "Notch", desc: "Top of screen, expands as you talk" },
-                    { id: "capsule", title: "Capsule", desc: "Floating pill above the taskbar" },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={overlayStyle === opt.id}
-                    onClick={() => setOverlayStyle(opt.id)}
-                    className={`h-full flex flex-col justify-start text-left p-3 rounded-xl border transition-colors ${
-                      overlayStyle === opt.id
-                        ? "border-[#111111] bg-[#FAFAFA]"
-                        : "border-[#E5E7EB] hover:border-[#D1D5DB]"
-                    }`}
-                  >
-                    <div className="relative w-full h-10 rounded-md bg-[#F3F4F6] overflow-hidden mb-2">
-                      {opt.id === "notch" ? (
-                        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-14 h-3 bg-[#050505] rounded-b-md" />
-                      ) : (
-                        <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 w-12 h-3 bg-[#111111] rounded-full" />
-                      )}
-                    </div>
-                    <div className="text-[13px] font-medium text-[#111111]">{opt.title}</div>
-                    <div className="text-[11.5px] text-[#6B7280]">{opt.desc}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <textarea
-                value={practiceRaw}
-                onChange={(e) => setPracticeRaw(e.target.value)}
-                rows={3}
-                className="w-full p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB] text-[13.5px] text-[#111111] focus:outline-none focus:border-[#111111] resize-none"
-                placeholder="Click here, hold Alt + Space, or type messy dictated speech..."
-              />
-
-              <div className="flex items-center justify-between">
-                <span className="text-[12px] text-[#6B7280]">
-                  Strips fillers, repeats, and spoken commands like &quot;comma&quot; or &quot;scratch that&quot;.
-                </span>
-                <button
-                  type="button"
-                  onClick={runPracticeCleanup}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#E5E7EB] text-[12.5px] font-medium text-[#111111] hover:border-[#111111]"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Preview Cleanup
-                </button>
-              </div>
-
-              {practiceClean && (
-                <div className="p-3.5 rounded-xl bg-white border border-[#10B981]/40 text-[13.5px] text-[#111111]">
-                  <div className="text-[11px] font-mono-code uppercase tracking-wider text-[#10B981] mb-1">
-                    Cleaned Output
-                  </div>
-                  {practiceClean}
                 </div>
+                <div className="shrink-0">
+                  {pct !== undefined ? (
+                    <div className="w-[120px]">
+                      <div className="text-right font-mono-code text-[11px] text-[#6B7280] mb-1">{pct}%</div>
+                      <div className="h-1.5 rounded-full bg-[#E5E7EB] overflow-hidden">
+                        <div className="h-full bg-[#111111] transition-all" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  ) : m.installed ? (
+                    selected ? (
+                      <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#111111]">
+                        <Check className="h-3.5 w-3.5" /> Selected
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => choose(m.id)}
+                        className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] text-[12.5px] font-medium hover:border-[#111111]"
+                      >
+                        Use this
+                      </button>
+                    )
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => download(m.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#111111] text-white text-[12.5px] font-medium hover:bg-[#262626]"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Download
+                    </button>
+                  )}
+                </div>
+              </div>
+              {m.installed && m.runtimeReady === false && (
+                <p className="mt-2.5 flex items-start gap-1.5 text-[12px] text-[#B45309]">
+                  <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                  The speech runtime for this engine is missing from this install. Reinstall BetterWispr to restore it.
+                </p>
               )}
+              {errors[m.id] && <p className="mt-2 text-[12px] text-[#B91C1C]">Download failed: {errors[m.id]}</p>}
             </div>
+          );
+        })}
 
-            <div className="mt-8 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                className="text-[13px] text-[#6B7280] hover:text-[#111111]"
-              >
-                Back
-              </button>
-              <button
-                type="button"
-                onClick={finishSetup}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#111111] text-white text-[13.5px] font-medium hover:bg-[#262626]"
-              >
-                Open Dashboard
-                <Check className="h-4 w-4" />
-              </button>
-            </div>
+        <div className={`p-4 rounded-xl border ${byok ? "border-[#111111] bg-[#FAFAFA]" : "border-dashed border-[#D1D5DB]"}`}>
+          <div className="flex items-center justify-between gap-4">
+            <span className="flex items-center gap-2.5">
+              <Cloud className="h-4 w-4 text-[#6B7280]" />
+              <span>
+                <span className="block text-[13.5px] font-medium text-[#111111]">Use my own cloud API key instead</span>
+                <span className="block text-[12px] text-[#6B7280]">OpenAI-compatible, Sarvam AI or Smallest AI. Audio is sent to that provider.</span>
+              </span>
+            </span>
+            <Toggle checked={byok} onChange={(v) => patch({ byok: { ...draft.byok, enabled: v } })} label="Use cloud API key" />
           </div>
+          {byok && (
+            <div className="grid grid-cols-2 gap-3 mt-3.5">
+              <Field label="Provider">
+                <select
+                  value={draft.byok.provider}
+                  onChange={(e) => {
+                    const provider = e.target.value as AppSettings["byok"]["provider"];
+                    const endpoint =
+                      provider === "sarvam"
+                        ? "https://api.sarvam.ai/speech-to-text"
+                        : provider === "smallest"
+                          ? "https://waves-api.smallest.ai/api/v1/lightning/transcribe"
+                          : "https://api.openai.com/v1/audio/transcriptions";
+                    patch({ byok: { ...draft.byok, provider, endpoint } });
+                  }}
+                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E5E7EB] text-[13px]"
+                >
+                  <option value="openai">OpenAI-compatible</option>
+                  <option value="sarvam">Sarvam AI</option>
+                  <option value="smallest">Smallest AI</option>
+                </select>
+              </Field>
+              <Field label="API key">
+                <input
+                  type="password"
+                  value={draft.byok.apiKey}
+                  onChange={(e) => patch({ byok: { ...draft.byok, apiKey: e.target.value } })}
+                  placeholder="Paste your key"
+                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E5E7EB] font-mono-code text-[12px]"
+                />
+              </Field>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ 3. shortcut
+
+function ShortcutStep({ draft, patch }: StepProps) {
+  return (
+    <div>
+      <StepTitle title="Pick your shortcut" sub="Click the box and press any combination, or choose one of the suggestions." />
+      <div className="space-y-5">
+        <Field label="Dictation shortcut">
+          <ShortcutRecorder value={draft.shortcut} onChange={(shortcut) => patch({ shortcut })} />
+        </Field>
+        <Field label="How should it work?">
+          <div className="grid grid-cols-2 gap-2.5">
+            {(
+              [
+                { id: "hold_to_talk", title: "Hold to talk", desc: "Hold while speaking, release to paste. Walkie-talkie style." },
+                { id: "press_to_toggle", title: "Press to toggle", desc: "Press once to start, press again to stop. Good for long thoughts." },
+              ] as const
+            ).map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                aria-pressed={draft.triggerMode === o.id}
+                onClick={() => patch({ triggerMode: o.id })}
+                className={`text-left p-3.5 rounded-xl border transition-colors ${
+                  draft.triggerMode === o.id ? "border-[#111111] bg-[#FAFAFA]" : "border-[#E5E7EB] hover:border-[#D1D5DB]"
+                }`}
+              >
+                <div className="text-[13px] font-medium text-[#111111]">{o.title}</div>
+                <div className="text-[12px] text-[#6B7280] mt-0.5 leading-snug">{o.desc}</div>
+              </button>
+            ))}
+          </div>
+        </Field>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ 4. look
+
+function LookStep({ draft, patch }: StepProps) {
+  const look = lookFromSettings(draft);
+  return (
+    <div>
+      <StepTitle title="Make it yours" sub="Choose where the indicator lives, its color, and a little buddy to keep you company." />
+      <OverlayPreview look={look} shortcut={draft.shortcut} compact />
+      <div className="mt-5">
+        <AppearancePicker look={look} onChange={(p) => patch(p)} />
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ 5. writing style
+
+function WritingStep({ draft, patch }: StepProps) {
+  const [raw, setRaw] = useState(SAMPLE_SPEECH);
+  const [clean, setClean] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    const t = window.setTimeout(() => {
+      api
+        .testCleanup(raw, draft.cleanupMode, "work")
+        .then((r) => alive && setClean(r.cleanedText))
+        .catch(() => alive && setClean(""));
+    }, 250);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+  }, [raw, draft.cleanupMode]);
+
+  return (
+    <div>
+      <StepTitle title="How polished should it be?" sub="BetterWispr can tidy up your speech before pasting it. Try the levels below." />
+      <div className="grid grid-cols-3 gap-2.5">
+        {(
+          [
+            { id: "none", title: "Exact", desc: "Word for word, as spoken." },
+            { id: "light", title: "Tidy", desc: "Removes ums and repeats; handles “comma”, “scratch that”." },
+            { id: "medium", title: "Polished", desc: "Rewrites with a local Ollama model, if installed." },
+          ] as { id: CleanupMode; title: string; desc: string }[]
+        ).map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            aria-pressed={draft.cleanupMode === o.id}
+            onClick={() => patch({ cleanupMode: o.id })}
+            className={`text-left p-3 rounded-xl border transition-colors ${
+              draft.cleanupMode === o.id ? "border-[#111111] bg-[#FAFAFA]" : "border-[#E5E7EB] hover:border-[#D1D5DB]"
+            }`}
+          >
+            <div className="text-[13px] font-medium text-[#111111]">{o.title}</div>
+            <div className="text-[11.5px] text-[#6B7280] mt-0.5 leading-snug">{o.desc}</div>
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-5 space-y-2.5">
+        <Field label="What you said">
+          <textarea
+            value={raw}
+            onChange={(e) => setRaw(e.target.value)}
+            rows={2}
+            className="w-full p-3 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB] text-[13px] text-[#6B7280] focus:outline-none focus:border-[#111111] resize-none"
+          />
+        </Field>
+        <Field label="What gets pasted">
+          <div className="min-h-[52px] p-3 rounded-xl bg-white border border-[#111111]/15 text-[13.5px] text-[#111111] flex items-start gap-2">
+            <Sparkles className="h-3.5 w-3.5 mt-0.5 shrink-0 text-[#9CA3AF]" />
+            <span>{clean || "…"}</span>
+          </div>
+        </Field>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ 6. startup
+
+function StartupStep({ draft, patch }: StepProps) {
+  const rows: { key: "launchAtLogin" | "launchMinimized" | "showCapsulePartials" | "restoreClipboard"; title: string; desc: string }[] = [
+    { key: "launchAtLogin", title: "Start BetterWispr when I sign in to Windows", desc: "So your shortcut is always ready." },
+    { key: "launchMinimized", title: "Start quietly in the system tray", desc: "No window on startup; open it from the tray icon." },
+    { key: "showCapsulePartials", title: "Show live captions while I talk", desc: "Words appear in the overlay as you speak (Parakeet)." },
+    { key: "restoreClipboard", title: "Put my clipboard back after pasting", desc: "Whatever you had copied is restored after the text is pasted." },
+  ];
+  return (
+    <div>
+      <StepTitle title="A few last preferences" sub="All of these can be changed later in Settings." />
+      <div className="divide-y divide-[#F3F4F6] border border-[#E5E7EB] rounded-xl">
+        {rows.map((r) => (
+          <div key={r.key} className="flex items-center justify-between gap-4 p-4">
+            <span>
+              <span className="block text-[13.5px] font-medium text-[#111111]">{r.title}</span>
+              <span className="block text-[12px] text-[#6B7280]">{r.desc}</span>
+            </span>
+            <Toggle checked={draft[r.key]} onChange={(v) => patch({ [r.key]: v })} label={r.title} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ 7. try it
+
+function TryStep({ draft }: { draft: AppSettings }) {
+  const [text, setText] = useState("");
+  const [phase, setPhase] = useState<DictationStatusPayload["phase"]>("idle");
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  const shortcut = formatShortcut(draft.shortcut);
+  const hold = draft.triggerMode === "hold_to_talk";
+
+  useEffect(() => {
+    areaRef.current?.focus();
+    let unlisten: (() => void) | undefined;
+    listenEvent<DictationStatusPayload>("dictation://status", (p) => {
+      setPhase(p.phase);
+      setStatusMsg(p.message ?? null);
+    }).then((fn) => (unlisten = fn));
+    return () => unlisten?.();
+  }, []);
+
+  async function simulate() {
+    setPhase("listening");
+    await new Promise((r) => setTimeout(r, 900));
+    setPhase("transcribing");
+    const res = await api.testCleanup(
+      "um hi everyone i i just set up better whisper and it works great exclamation mark",
+      draft.cleanupMode,
+      "casual",
+    );
+    await new Promise((r) => setTimeout(r, 500));
+    setText((t) => (t ? `${t} ` : "") + res.cleanedText);
+    setPhase("pasted");
+  }
+
+  const statusLabel: Record<DictationStatusPayload["phase"], string> = {
+    idle: "Waiting for you",
+    listening: "Listening…",
+    transcribing: "Transcribing…",
+    pasted: "Pasted! You're all set.",
+    copied: "Copied to clipboard",
+    error: statusMsg || "Something went wrong",
+  };
+  const petAnim =
+    phase === "listening" ? "pet-listen" : phase === "transcribing" ? "pet-think" : phase === "pasted" ? "pet-happy" : phase === "error" ? "pet-sad" : "pet-idle";
+
+  return (
+    <div>
+      <StepTitle
+        title={
+          <>
+            {hold ? "Hold" : "Press"}{" "}
+            <span className="font-mono-code text-[22px] px-2 py-0.5 rounded-md bg-[#FAFAFA] border border-[#E5E7EB] align-middle">{shortcut}</span>{" "}
+            and say hi
+          </>
+        }
+        sub={
+          hold
+            ? "Click in the box, hold your shortcut, say a sentence, then let go. Your words land right here, just like in any other app."
+            : "Click in the box, press your shortcut, say a sentence, then press it again. Your words land right here."
+        }
+      />
+      <textarea
+        ref={areaRef}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={4}
+        placeholder="Your dictation will appear here…"
+        className="w-full p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB] text-[14px] text-[#111111] focus:outline-none focus:border-[#111111] resize-none"
+      />
+      <div className="mt-3 flex items-center justify-between">
+        <span
+          className={`inline-flex items-center gap-2 text-[12.5px] ${
+            phase === "error" ? "text-[#B91C1C]" : phase === "pasted" ? "text-[#047857] font-medium" : "text-[#6B7280]"
+          }`}
+        >
+          <span className={`text-[16px] leading-none pet ${petAnim}`}>{draft.pet || "•"}</span>
+          {statusLabel[phase]}
+        </span>
+        {!isTauriRuntime() && (
+          <button type="button" onClick={simulate} className="text-[12.5px] underline underline-offset-4 text-[#6B7280] hover:text-[#111111]">
+            Simulate a dictation
+          </button>
         )}
+      </div>
+      <div className="mt-6">
+        <div className="text-[12px] font-medium text-[#374151] mb-2">Handy things to say</div>
+        <div className="flex flex-wrap gap-1.5">
+          {["“comma”, “period”, “question mark”", "“new line” / “new paragraph”", "“scratch that” undoes the last bit"].map((t) => (
+            <span key={t} className="px-2.5 py-1 rounded-full bg-[#F3F4F6] text-[12px] text-[#374151]">
+              {t}
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   );
