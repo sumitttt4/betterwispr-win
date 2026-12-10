@@ -6,6 +6,8 @@ export type ShortcutTriggerMode = "hold_to_talk" | "press_to_toggle";
 
 export type OverlayStyle = "capsule" | "notch";
 
+export type OverlayTheme = "dark" | "light";
+
 export interface ByokConfig {
   enabled: boolean;
   provider: "openai" | "sarvam" | "smallest";
@@ -25,6 +27,10 @@ export interface AppSettings {
   restoreClipboard: boolean;
   showCapsulePartials: boolean;
   overlayStyle: OverlayStyle;
+  overlayTheme: OverlayTheme;
+  accentColor: string;
+  pet: string;
+  launchAtLogin: boolean;
   launchMinimized: boolean;
   onboardingCompleted: boolean;
   ollamaUrl: string;
@@ -82,6 +88,7 @@ export interface ModelDescriptor {
   downloadUrl: string;
   fileName: string;
   installed: boolean;
+  runtimeReady?: boolean;
 }
 
 export interface DownloadProgressEvent {

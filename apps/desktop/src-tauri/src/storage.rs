@@ -38,6 +38,20 @@ impl Default for OverlayStyle {
     }
 }
 
+/// Color scheme of the overlay pill.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OverlayTheme {
+    Dark,
+    Light,
+}
+
+impl Default for OverlayTheme {
+    fn default() -> Self {
+        Self::Dark
+    }
+}
+
 // `#[serde(default)]` keeps settings saved by older versions loadable when new fields are
 // added (previously a missing field made parsing fail and silently reset every setting,
 // including `onboarding_completed`).
@@ -53,11 +67,34 @@ pub struct AppSettings {
     pub restore_clipboard: bool,
     pub show_capsule_partials: bool,
     pub overlay_style: OverlayStyle,
+    pub overlay_theme: OverlayTheme,
+    /// Accent color as `#RRGGBB` (live dot, success check, highlights).
+    pub accent_color: String,
+    /// Companion shown in the overlay: any emoji (e.g. "🐶", "🐱", "🦊"), empty for none.
+    pub pet: String,
+    pub launch_at_login: bool,
     pub launch_minimized: bool,
     pub onboarding_completed: bool,
     pub ollama_url: String,
     pub ollama_model: String,
     pub byok: ByokConfig,
+}
+
+impl AppSettings {
+    /// Clamps user-provided customization values to safe, renderable forms.
+    pub fn sanitized(mut self) -> Self {
+        let hex = self.accent_color.trim();
+        let valid = hex.len() == 7
+            && hex.starts_with('#')
+            && hex[1..].chars().all(|c| c.is_ascii_hexdigit());
+        self.accent_color = if valid {
+            hex.to_ascii_uppercase()
+        } else {
+            "#10B981".into()
+        };
+        self.pet = self.pet.trim().chars().take(8).collect();
+        self
+    }
 }
 
 impl Default for AppSettings {
@@ -72,6 +109,10 @@ impl Default for AppSettings {
             restore_clipboard: true,
             show_capsule_partials: true,
             overlay_style: OverlayStyle::Capsule,
+            overlay_theme: OverlayTheme::Dark,
+            accent_color: "#10B981".into(),
+            pet: String::new(),
+            launch_at_login: false,
             launch_minimized: false,
             onboarding_completed: false,
             ollama_url: "http://localhost:11434".into(),
@@ -584,6 +625,24 @@ mod tests {
         assert_eq!(insights.streak_days, 1);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sanitizes_customization_values() {
+        let s = AppSettings {
+            accent_color: "red; drop".into(),
+            pet: "  🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶 ".into(),
+            ..AppSettings::default()
+        }
+        .sanitized();
+        assert_eq!(s.accent_color, "#10B981");
+        assert_eq!(s.pet.chars().count(), 8);
+        let ok = AppSettings {
+            accent_color: "#ff66aa".into(),
+            ..AppSettings::default()
+        }
+        .sanitized();
+        assert_eq!(ok.accent_color, "#FF66AA");
     }
 
     #[test]

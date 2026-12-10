@@ -76,10 +76,28 @@
 
 .notch-ear-left {
   left: -12px;
-  background: radial-gradient(circle at 0 100%, transparent 11.5px, #050505 12px);
+  background: radial-gradient(circle at 0 100%, transparent 11.5px, var(--notch-bg, #050505) 12px);
 }
 
 .notch-ear-right {
   right: -12px;
-  background: radial-gradient(circle at 100% 100%, transparent 11.5px, #050505 12px);
+  background: radial-gradient(circle at 100% 100%, transparent 11.5px, var(--notch-bg, #050505) 12px);
+}
+
+/* ---- Overlay pet: tiny per-phase personality ---- */
+.pet { display: inline-block; transform-origin: 50% 90%; will-change: transform; }
+.pet-idle { animation: pet-breathe 3.2s ease-in-out infinite; }
+.pet-listen { animation: pet-bounce 0.62s ease-in-out infinite; }
+.pet-think { animation: pet-wiggle 0.9s ease-in-out infinite; }
+.pet-happy { animation: pet-jump 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) 2; }
+.pet-sad { animation: pet-shake 0.45s ease-in-out 2; filter: grayscale(0.4); }
+
+@keyframes pet-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes pet-bounce { 0%, 100% { transform: translateY(0) scale(1, 1); } 40% { transform: translateY(-3px) scale(0.96, 1.05); } 70% { transform: translateY(0) scale(1.05, 0.94); } }
+@keyframes pet-wiggle { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-12deg); } 75% { transform: rotate(12deg); } }
+@keyframes pet-jump { 0% { transform: translateY(0) scale(1); } 45% { transform: translateY(-6px) scale(1.18); } 100% { transform: translateY(0) scale(1); } }
+@keyframes pet-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px) rotate(-6deg); } 75% { transform: translateX(2px) rotate(6deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pet { animation: none !important; }
 }

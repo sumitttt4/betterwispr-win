@@ -149,6 +149,20 @@ fn show_capsule_no_focus(app: &AppHandle, style: OverlayStyle) {
     }
 }
 
+/// Registers / removes BetterWispr from Windows startup (HKCU Run key via the autostart plugin).
+fn apply_launch_at_login(app: &AppHandle, enabled: bool) {
+    use tauri_plugin_autostart::ManagerExt;
+    let launcher = app.autolaunch();
+    let res = if enabled {
+        launcher.enable()
+    } else {
+        launcher.disable()
+    };
+    if let Err(err) = res {
+        log::warn!("Failed to update launch-at-login: {err}");
+    }
+}
+
 fn set_shortcuts_paused_internal(app: &AppHandle, paused: bool) {
     let state = app.state::<AppState>();
     state.shortcuts_paused.store(paused, Ordering::SeqCst);
@@ -532,6 +546,7 @@ fn update_settings(
     state: State<'_, AppState>,
     settings: AppSettings,
 ) -> Result<AppSettings, String> {
+    let settings = settings.sanitized();
     let prev = state
         .storage
         .get_settings()
@@ -548,6 +563,10 @@ fn update_settings(
             let _ = state.storage.save_settings(&prev);
             return Err(err);
         }
+    }
+
+    if prev.launch_at_login != settings.launch_at_login {
+        apply_launch_at_login(&app, settings.launch_at_login);
     }
 
     let _ = app.emit("settings://updated", &settings);
@@ -963,6 +982,10 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--autostart"]),
+        ))
         .manage(AppState::new())
         .manage(TrayHandles {
             pause_item: Mutex::new(None),
@@ -994,8 +1017,9 @@ pub fn run() {
             }
             position_overlay(handle, settings.overlay_style);
 
-            // Hide dashboard on startup if configured and onboarding already completed
-            if settings.launch_minimized && settings.onboarding_completed {
+            // Started by Windows at login, or configured to start minimized: stay in the tray
+            let autostarted = std::env::args().any(|a| a == "--autostart");
+            if (settings.launch_minimized || autostarted) && settings.onboarding_completed {
                 if let Some(main_win) = app.get_webview_window("main") {
                     let _ = main_win.hide();
                 }

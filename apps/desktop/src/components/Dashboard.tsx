@@ -20,6 +20,9 @@ import {
   Sparkles,
 } from "lucide-react";
 import { api, listenEvent } from "../tauriApi";
+import { formatShortcut } from "../customization";
+import { lookFromSettings } from "./Capsule";
+import { AppearancePicker, OverlayPreview, ShortcutRecorder, Toggle } from "./Customize";
 import type {
   AppSettings,
   AppStyleRule,
@@ -368,7 +371,7 @@ export function Dashboard({
           <div className="flex items-center justify-between">
             <span className="text-[11.5px] font-medium text-[#6B7280]">Shortcut</span>
             <span className="font-mono-code text-[11px] px-1.5 py-0.5 rounded bg-white border border-[#E5E7EB] text-[#111111]">
-              {settings.shortcut.replace("+", " + ")}
+              {formatShortcut(settings.shortcut)}
             </span>
           </div>
 
@@ -424,7 +427,7 @@ export function Dashboard({
                 <p className="text-[13px] text-[#6B7280] mt-1">
                   Hold{" "}
                   <span className="font-mono-code px-1.5 py-0.5 rounded bg-[#FAFAFA] border border-[#E5E7EB]">
-                    {settings.shortcut.replace("+", " + ")}
+                    {formatShortcut(settings.shortcut)}
                   </span>{" "}
                   anywhere on Windows to start dictating.
                 </p>
@@ -567,6 +570,11 @@ export function Dashboard({
                           <span>RAM/VRAM: {model.ramUsageMb} MB</span>
                           <span>{model.languages}</span>
                         </div>
+                        {model.installed && model.runtimeReady === false && (
+                          <p className="mt-2.5 text-[12px] text-[#B45309]">
+                            The {model.engine} runtime is missing from this install, so this model can't run yet. Reinstall BetterWispr to restore it.
+                          </p>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
@@ -1117,17 +1125,7 @@ export function Dashboard({
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[12px] text-[#6B7280] mb-1.5">Hotkey binding</label>
-                  <select
-                    value={settings.shortcut}
-                    onChange={(e) => handleSaveSettings({ shortcut: e.target.value })}
-                    className="w-full h-9 px-3 rounded-lg bg-[#FAFAFA] border border-[#E5E7EB] font-mono-code text-[12.5px] focus:outline-none focus:border-[#111111]"
-                  >
-                    <option value="Alt+Space">Alt + Space (Default)</option>
-                    <option value="Control+Space">Ctrl + Space</option>
-                    <option value="Control+Shift+Space">Ctrl + Shift + Space</option>
-                    <option value="F8">F8</option>
-                    <option value="F9">F9</option>
-                  </select>
+                  <ShortcutRecorder value={settings.shortcut} onChange={(shortcut) => handleSaveSettings({ shortcut })} />
                 </div>
 
                 <div>
@@ -1205,13 +1203,13 @@ export function Dashboard({
               )}
             </section>
 
-            {/* Dictation Overlay: Capsule vs Notch */}
+            {/* Appearance: overlay position, theme, accent and pet */}
             <section className="bg-white border border-[#E5E7EB] rounded-xl p-5 space-y-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h2 className="text-[14px] font-semibold">Dictation Overlay</h2>
+                  <h2 className="text-[14px] font-semibold">Appearance</h2>
                   <p className="text-[12px] text-[#6B7280] mt-0.5">
-                    Choose how BetterWispr shows that it is listening. It never takes focus from your app.
+                    Style the listening indicator however you like. It never takes focus from your app.
                   </p>
                 </div>
                 <button
@@ -1219,79 +1217,53 @@ export function Dashboard({
                   onClick={() => api.previewOverlay()}
                   className="shrink-0 px-3 py-1.5 rounded-lg border border-[#E5E7EB] text-[12.5px] font-medium hover:border-[#111111]"
                 >
-                  Preview
+                  Show on screen
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                {(
-                  [
-                    {
-                      id: "notch",
-                      title: "Notch",
-                      desc: "Hangs from the top edge of your screen and expands while you talk.",
-                    },
-                    {
-                      id: "capsule",
-                      title: "Capsule",
-                      desc: "Floating pill just above the taskbar, bottom-center.",
-                    },
-                  ] as const
-                ).map((opt) => {
-                  const selected = (settings.overlayStyle ?? "capsule") === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => handleSaveSettings({ overlayStyle: opt.id })}
-                      aria-pressed={selected}
-                      className={`h-full flex flex-col justify-start text-left rounded-xl border p-3 transition-colors ${
-                        selected ? "border-[#111111] bg-[#FAFAFA]" : "border-[#E5E7EB] hover:border-[#D1D5DB]"
-                      }`}
-                    >
-                      {/* Mini screen mock */}
-                      <div className="relative w-full h-[76px] rounded-lg bg-gradient-to-b from-[#E5E7EB] to-[#F3F4F6] overflow-hidden">
-                        {opt.id === "notch" ? (
-                          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[92px] h-[18px] bg-[#050505] rounded-b-[10px] flex items-center justify-center gap-[2px]">
-                            {[4, 8, 11, 7, 10, 5].map((h, i) => (
-                              <span key={i} className="w-[2px] rounded-full bg-white" style={{ height: h }} />
-                            ))}
-                          </div>
-                        ) : (
-                          <>
-                            <div className="absolute bottom-[14px] left-1/2 -translate-x-1/2 w-[84px] h-[18px] bg-[#111111] rounded-full flex items-center justify-center gap-[2px]">
-                              {[4, 8, 11, 7, 10, 5].map((h, i) => (
-                                <span key={i} className="w-[2px] rounded-full bg-white" style={{ height: h }} />
-                              ))}
-                            </div>
-                            <div className="absolute bottom-0 inset-x-0 h-[8px] bg-[#D1D5DB]" />
-                          </>
-                        )}
-                      </div>
-                      <div className="mt-2.5 w-full flex items-center justify-between">
-                        <span className="text-[13px] font-medium">{opt.title}</span>
-                        {selected && <Check className="h-3.5 w-3.5" />}
-                      </div>
-                      <div className="text-[11.5px] text-[#6B7280] mt-0.5 leading-snug">{opt.desc}</div>
-                    </button>
-                  );
-                })}
-              </div>
+              <OverlayPreview look={lookFromSettings(settings)} shortcut={settings.shortcut} />
+              <AppearancePicker look={lookFromSettings(settings)} onChange={(p) => handleSaveSettings(p)} />
 
-              <label className="flex items-center justify-between pt-1">
+              <div className="flex items-center justify-between pt-1">
                 <div>
                   <div className="text-[13px] font-medium">Show live captions in the overlay</div>
                   <div className="text-[12px] text-[#6B7280]">
                     Shows partial text while you speak (Parakeet), instead of the waveform.
                   </div>
                 </div>
-                <input
-                  type="checkbox"
+                <Toggle
                   checked={settings.showCapsulePartials}
-                  onChange={(e) => handleSaveSettings({ showCapsulePartials: e.target.checked })}
-                  className="h-4 w-4 accent-[#111111]"
+                  onChange={(v) => handleSaveSettings({ showCapsulePartials: v })}
+                  label="Show live captions"
                 />
-              </label>
+              </div>
+            </section>
+
+            {/* Startup */}
+            <section className="bg-white border border-[#E5E7EB] rounded-xl p-5 space-y-4">
+              <h2 className="text-[14px] font-semibold">Startup</h2>
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-[13px] font-medium">Launch at Windows sign-in</div>
+                  <div className="text-[12px] text-[#6B7280]">Keeps your shortcut ready from the moment you log in.</div>
+                </div>
+                <Toggle
+                  checked={settings.launchAtLogin}
+                  onChange={(v) => handleSaveSettings({ launchAtLogin: v })}
+                  label="Launch at Windows sign-in"
+                />
+              </div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-[13px] font-medium">Start minimized to the tray</div>
+                  <div className="text-[12px] text-[#6B7280]">No window on startup; open BetterWispr from the tray icon.</div>
+                </div>
+                <Toggle
+                  checked={settings.launchMinimized}
+                  onChange={(v) => handleSaveSettings({ launchMinimized: v })}
+                  label="Start minimized"
+                />
+              </div>
             </section>
 
             {/* Audio & Clipboard */}
@@ -1422,7 +1394,7 @@ export function Dashboard({
                 onClick={onRestartOnboarding}
                 className="text-[12.5px] text-[#6B7280] hover:text-[#111111] underline underline-offset-4"
               >
-                Re-run 3-step onboarding wizard
+                Re-run the welcome setup
               </button>
             </div>
           </div>
