@@ -29,7 +29,7 @@ function ScreenMock({ children }: { children: React.ReactNode }) {
         className="absolute inset-0"
         style={{
           background:
-            "radial-gradient(100% 70% at 30% 0%, rgba(79,124,255,0.22) 0%, rgba(11,12,18,0) 60%)",
+            "radial-gradient(100% 70% at 50% 0%, rgba(255,255,255,0.06) 0%, rgba(11,12,18,0) 60%)",
         }}
       />
       {/* faux app window */}
@@ -90,7 +90,7 @@ export function IndicatorStyles() {
                   Lives at the top edge, out of the way of your taskbar and docked windows.
                 </p>
               </div>
-              <span className="shrink-0 font-mono-code text-[10.5px] px-2 py-0.5 rounded bg-[#4F7CFF]/15 border border-[#4F7CFF]/30 text-[#9DB4FF]">
+              <span className="shrink-0 font-mono-code text-[10.5px] px-2 py-0.5 rounded bg-[#10B981]/10 border border-[#10B981]/25 text-[#10B981]">
                 New
               </span>
             </div>

@@ -11,6 +11,7 @@ import {
 } from "@/components/DownloadModal";
 import { HeroCapsuleSimulator } from "@/components/HeroCapsuleSimulator";
 import { IndicatorStyles } from "@/components/IndicatorStyles";
+import { HalftoneFooterArt } from "@/components/HalftoneFooterArt";
 import { SpeedRace } from "@/components/SpeedRace";
 import { BentoFeatures } from "@/components/BentoFeatures";
 import { HistoryInsightsDemo } from "@/components/HistoryInsightsDemo";
@@ -161,7 +162,7 @@ export default function HomePage() {
             </div>
 
             <p className="mt-4 font-mono-code text-[11.5px] text-[#969BB0]">
-              v0.1.0 · 4.8 MB installer · Apache 2.0 · x64
+              Apache 2.0 · Windows 10 / 11 · x64
             </p>
 
             <ul
@@ -187,25 +188,31 @@ export default function HomePage() {
         <HistoryInsightsDemo />
         <SetupAndFaq />
 
-        {/* Closing CTA Band */}
-        <section className="relative isolate overflow-hidden border-t border-white/[0.08] py-20 md:py-28 bg-[#0B0C11]">
-          <div className="max-w-[720px] mx-auto px-6 text-center">
-            <p className="font-mono-code text-[11.5px] uppercase tracking-wider text-[#4F7CFF] mb-3">
+      </main>
+
+      {/* Footer: procedural halftone dusk artwork (drawn on canvas) with the closing CTA */}
+      <footer className="relative isolate overflow-hidden border-t border-white/[0.08] bg-[#0B26D6]">
+        <div className="absolute inset-0 -z-10">
+          <HalftoneFooterArt />
+        </div>
+
+        <div className="max-w-[1040px] mx-auto px-6 pt-24 md:pt-32 pb-28 md:pb-10 min-h-[640px] md:min-h-[700px] flex flex-col justify-between">
+          <div className="max-w-[560px]">
+            <p className="font-mono-code text-[11.5px] uppercase tracking-wider text-white/75 mb-3">
               Zero accounts · Zero subscriptions · Zero cloud audio
             </p>
-            <h2 className="font-display text-[48px] sm:text-[60px] leading-[1.02] text-[#F5F6FA]">
+            <h2 className="font-display text-[48px] sm:text-[64px] leading-[1.02] text-white">
               Your words stay on your PC.
             </h2>
-            <p className="text-[16px] text-[#969BB0] max-w-[500px] mx-auto mt-5 leading-relaxed">
-              Install BetterWispr for Windows in sixty seconds. Free and open source under Apache
-              2.0.
+            <p className="text-[16px] text-white/80 max-w-[460px] mt-5 leading-relaxed">
+              Install BetterWispr for Windows in a minute. Free and open source under Apache 2.0.
             </p>
 
-            <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <div className="mt-8 flex flex-col sm:flex-row gap-3">
               <button
                 type="button"
                 onClick={handleDownloadClick}
-                className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-xl bg-[#F5F6FA] text-[#09090B] text-[14px] font-semibold whitespace-nowrap hover:bg-white transition-colors cursor-pointer w-full sm:w-auto"
+                className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-xl bg-white text-[#0B1A8C] text-[14px] font-semibold whitespace-nowrap hover:bg-[#F2F4FF] transition-colors cursor-pointer"
               >
                 <Download className="h-4 w-4 shrink-0" />
                 Download for Windows (.exe)
@@ -214,49 +221,36 @@ export default function HomePage() {
                 href={REPO_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-[#111218] border border-white/15 text-[#F5F6FA] text-[14px] font-medium whitespace-nowrap hover:border-white/35 transition-colors w-full sm:w-auto"
+                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-white/10 backdrop-blur border border-white/30 text-white text-[14px] font-medium whitespace-nowrap hover:bg-white/20 transition-colors"
               >
                 <Github className="h-4 w-4 shrink-0" />
                 Star on GitHub
               </a>
             </div>
           </div>
-        </section>
-      </main>
 
-      {/* Footer */}
-      <footer className="border-t border-white/[0.08] bg-[#09090B] py-10">
-        <div className="max-w-[1040px] mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-[13px] text-[#969BB0]">
-          <div className="flex items-center gap-2">
-            <span className="font-medium text-[#F5F6FA]">BetterWispr for Windows</span>
-            <span>·</span>
-            <span>Apache License 2.0</span>
-          </div>
-          <div className="flex items-center gap-5">
-            <a
-              href={REPO_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-[#F5F6FA] transition-colors"
-            >
-              GitHub
-            </a>
-            <a
-              href={RELEASE_TAG_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-[#F5F6FA] transition-colors"
-            >
-              Releases (.exe / .msi)
-            </a>
-            <a
-              href="https://github.com/opennookorg/betterwispr"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-[#F5F6FA] transition-colors"
-            >
-              Upstream macOS Reference
-            </a>
+          <div className="mt-24 flex flex-col gap-3 text-[13px] text-[#1B2380] max-w-[520px]">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold">BetterWispr for Windows</span>
+              <span aria-hidden>·</span>
+              <span>Apache License 2.0</span>
+            </div>
+            <nav className="flex flex-wrap items-center gap-x-5 gap-y-2" aria-label="Footer">
+              <a href={REPO_URL} target="_blank" rel="noreferrer" className="hover:underline underline-offset-4">
+                GitHub
+              </a>
+              <a href={RELEASE_TAG_URL} target="_blank" rel="noreferrer" className="hover:underline underline-offset-4">
+                Releases
+              </a>
+              <a
+                href="https://github.com/opennookorg/betterwispr"
+                target="_blank"
+                rel="noreferrer"
+                className="hover:underline underline-offset-4"
+              >
+                Upstream macOS project
+              </a>
+            </nav>
           </div>
         </div>
       </footer>
