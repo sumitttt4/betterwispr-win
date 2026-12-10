@@ -53,6 +53,7 @@ let previewSettings: AppSettings = {
   language: "en",
   restoreClipboard: true,
   showCapsulePartials: true,
+  overlayStyle: "capsule",
   launchMinimized: false,
   onboardingCompleted: true,
   ollamaUrl: "http://localhost:11434",
@@ -434,6 +435,18 @@ export const api = {
   async setShortcutsPaused(paused: boolean): Promise<boolean> {
     if (isTauriRuntime()) return tauriInvoke("set_shortcuts_paused", { paused });
     return paused;
+  },
+
+  async startMicTest(device: string): Promise<void> {
+    if (isTauriRuntime()) return tauriInvoke("start_mic_test", { device });
+  },
+
+  async stopMicTest(): Promise<void> {
+    if (isTauriRuntime()) return tauriInvoke("stop_mic_test");
+  },
+
+  async previewOverlay(): Promise<void> {
+    if (isTauriRuntime()) return tauriInvoke("preview_overlay");
   },
 
   async getShortcutsPaused(): Promise<boolean> {

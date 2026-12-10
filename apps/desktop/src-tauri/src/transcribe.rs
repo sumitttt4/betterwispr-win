@@ -91,7 +91,9 @@ impl ParakeetEngine {
     }
 
     pub fn is_ready(&self) -> bool {
-        self.model_dir.exists()
+        ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"]
+            .iter()
+            .all(|f| self.model_dir.join(f).exists())
     }
 }
 
@@ -143,6 +145,8 @@ impl TranscriptionEngine for ParakeetEngine {
                     .arg(format!("--encoder={}", self.model_dir.join("encoder.int8.onnx").display()))
                     .arg(format!("--decoder={}", self.model_dir.join("decoder.int8.onnx").display()))
                     .arg(format!("--joiner={}", self.model_dir.join("joiner.int8.onnx").display()))
+                    .arg("--model-type=nemo_transducer")
+                    .arg("--num-threads=4")
                     .arg(&tmp_wav)
                     .output()
                     .await?;
@@ -153,11 +157,14 @@ impl TranscriptionEngine for ParakeetEngine {
                         String::from_utf8_lossy(&output.stderr)
                     ));
                 }
-                String::from_utf8_lossy(&output.stdout).trim().to_string()
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                parse_sherpa_output(&stdout, &stderr)
+                    .ok_or_else(|| anyhow!("Parakeet runner returned no transcript"))?
             } else {
                 let _ = tokio::fs::remove_file(&tmp_wav).await;
                 return Err(anyhow!(
-                    "Parakeet model folder found at {}, awaiting sherpa-onnx runtime binary or `--features sherpa-native` build.",
+                    "Parakeet model is downloaded, but the sherpa-onnx runtime is missing. Place sherpa-onnx-offline.exe (and its DLLs) in {}.",
                     self.model_dir.display()
                 ));
             };
@@ -227,7 +234,7 @@ impl TranscriptionEngine for WhisperEngine {
 
             let text = if sidecar.exists() {
                 let output = tokio::process::Command::new(&sidecar)
-                    .args(["-m", &self.model_path.to_string_lossy(), "-l", language, "-nt", "-f"])
+                    .args(["-m", &self.model_path.to_string_lossy(), "-l", language, "-nt", "-np", "-f"])
                     .arg(&tmp_wav)
                     .output()
                     .await?;
@@ -242,8 +249,8 @@ impl TranscriptionEngine for WhisperEngine {
             } else {
                 let _ = tokio::fs::remove_file(&tmp_wav).await;
                 return Err(anyhow!(
-                    "Whisper weights found at {}, awaiting whisper-cli runtime or `--features whisper-native` build.",
-                    self.model_path.display()
+                    "Whisper model is downloaded, but the whisper.cpp runtime is missing. Place whisper-cli.exe (and its DLLs) in {}.",
+                    self.model_path.parent().unwrap_or_else(|| Path::new(".")).display()
                 ));
             };
 
@@ -375,7 +382,7 @@ pub fn list_model_catalog(models_dir: &Path) -> Vec<ModelDescriptor> {
             languages: "25 languages".into(),
             streaming_partials: true,
             recommended: true,
-            download_url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/main/encoder.int8.onnx".into(),
+            download_url: format!("{PARAKEET_V3_BASE}/encoder.int8.onnx"),
             file_name: "parakeet-tdt-v3/encoder.int8.onnx".into(),
             installed: false,
         },
@@ -410,14 +417,65 @@ pub fn list_model_catalog(models_dir: &Path) -> Vec<ModelDescriptor> {
     ];
 
     for item in &mut catalog {
-        let target = models_dir.join(&item.file_name);
-        item.installed = target.exists();
+        item.installed = model_artifacts(item)
+            .iter()
+            .all(|(rel, _)| models_dir.join(rel).exists());
     }
 
     catalog
 }
 
-/// Streams a model artifact to disk while emitting download progress callbacks.
+const PARAKEET_V3_BASE: &str =
+    "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main";
+
+/// Every file a model needs on disk, as `(path relative to models dir, download URL)`.
+/// Parakeet is a 4-file transducer (encoder/decoder/joiner/tokens); previously only the encoder
+/// was downloaded (and from the v2 repo), so the model could never actually load.
+pub fn model_artifacts(descriptor: &ModelDescriptor) -> Vec<(String, String)> {
+    if descriptor.id == "parakeet-tdt-v3" {
+        ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"]
+            .iter()
+            .map(|f| (format!("parakeet-tdt-v3/{f}"), format!("{PARAKEET_V3_BASE}/{f}")))
+            .collect()
+    } else {
+        vec![(descriptor.file_name.clone(), descriptor.download_url.clone())]
+    }
+}
+
+/// Removes every downloaded artifact of a model (and its folder, for multi-file models).
+pub fn delete_model_files(models_dir: &Path, descriptor: &ModelDescriptor) {
+    for (rel, _) in model_artifacts(descriptor) {
+        let _ = std::fs::remove_file(models_dir.join(&rel));
+        let _ = std::fs::remove_file(models_dir.join(&rel).with_extension("part"));
+    }
+    if descriptor.id == "parakeet-tdt-v3" {
+        let dir = models_dir.join("parakeet-tdt-v3");
+        // Only removes the folder when it is empty (user-provided runtimes are kept)
+        let _ = std::fs::remove_dir(&dir);
+    }
+}
+
+/// Extracts recognized text from sherpa-onnx-offline output. The runner prints its result
+/// (a JSON object with a "text" field) together with logs, usually on stderr.
+pub fn parse_sherpa_output(stdout: &str, stderr: &str) -> Option<String> {
+    for stream in [stdout, stderr] {
+        for line in stream.lines().rev() {
+            let line = line.trim();
+            if line.starts_with('{') && line.contains("\"text\"") {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(line) {
+                    if let Some(t) = v.get("text").and_then(|t| t.as_str()) {
+                        return Some(t.trim().to_string());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Streams every artifact of a model to disk while emitting aggregated progress callbacks.
+/// Files already present are skipped, and partial downloads go to `.part` files so an
+/// interrupted download never looks "installed".
 pub async fn download_model_file<F>(
     models_dir: &Path,
     descriptor: &ModelDescriptor,
@@ -426,68 +484,99 @@ pub async fn download_model_file<F>(
 where
     F: Fn(DownloadProgressEvent) + Send + Sync,
 {
-    let dest = models_dir.join(&descriptor.file_name);
-    if let Some(parent) = dest.parent() {
-        tokio::fs::create_dir_all(parent).await?;
-    }
-
+    let estimated_total = descriptor.disk_size_mb * 1024 * 1024;
     on_progress(DownloadProgressEvent {
         model_id: descriptor.id.clone(),
         downloaded_bytes: 0,
-        total_bytes: descriptor.disk_size_mb * 1024 * 1024,
+        total_bytes: estimated_total,
         percent: 0.0,
         status: "connecting".into(),
     });
 
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(600))
+        .connect_timeout(Duration::from_secs(20))
         .build()?;
 
-    let response = client
-        .get(&descriptor.download_url)
-        .send()
-        .await?
-        .error_for_status()?;
-
-    let total_bytes = response
-        .content_length()
-        .unwrap_or(descriptor.disk_size_mb * 1024 * 1024);
-
-    let tmp_path = dest.with_extension("part");
-    let mut file = tokio::fs::File::create(&tmp_path).await?;
-    let mut stream = response.bytes_stream();
+    let artifacts = model_artifacts(descriptor);
     let mut downloaded: u64 = 0;
+    let mut last_dest = models_dir.join(&descriptor.file_name);
 
     use tokio::io::AsyncWriteExt;
-    while let Some(chunk) = stream.next().await {
-        let bytes = chunk?;
-        file.write_all(&bytes).await?;
-        downloaded += bytes.len() as u64;
-        let percent = if total_bytes > 0 {
-            ((downloaded as f64 / total_bytes as f64) * 100.0).min(100.0) as f32
-        } else {
-            0.0
-        };
-        on_progress(DownloadProgressEvent {
-            model_id: descriptor.id.clone(),
-            downloaded_bytes: downloaded,
-            total_bytes,
-            percent,
-            status: "downloading".into(),
-        });
-    }
+    for (rel, url) in &artifacts {
+        let dest = models_dir.join(rel);
+        last_dest = dest.clone();
+        if dest.exists() {
+            continue;
+        }
+        if let Some(parent) = dest.parent() {
+            tokio::fs::create_dir_all(parent).await?;
+        }
 
-    file.flush().await?;
-    drop(file);
-    tokio::fs::rename(&tmp_path, &dest).await?;
+        let response = client
+            .get(url)
+            .send()
+            .await?
+            .error_for_status()
+            .map_err(|e| anyhow!("Download failed for {rel}: {e}"))?;
+
+        let tmp_path = PathBuf::from(format!("{}.part", dest.display()));
+        let mut file = tokio::fs::File::create(&tmp_path).await?;
+        let mut stream = response.bytes_stream();
+
+        while let Some(chunk) = stream.next().await {
+            let bytes = chunk?;
+            file.write_all(&bytes).await?;
+            downloaded += bytes.len() as u64;
+            let total = estimated_total.max(downloaded);
+            on_progress(DownloadProgressEvent {
+                model_id: descriptor.id.clone(),
+                downloaded_bytes: downloaded,
+                total_bytes: total,
+                percent: ((downloaded as f64 / total as f64) * 100.0).min(99.0) as f32,
+                status: "downloading".into(),
+            });
+        }
+
+        file.flush().await?;
+        drop(file);
+        tokio::fs::rename(&tmp_path, &dest).await?;
+    }
 
     on_progress(DownloadProgressEvent {
         model_id: descriptor.id.clone(),
         downloaded_bytes: downloaded,
-        total_bytes: downloaded.max(total_bytes),
+        total_bytes: downloaded.max(1),
         percent: 100.0,
         status: "completed".into(),
     });
 
-    Ok(dest)
+    Ok(last_dest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parakeet_requires_all_transducer_files() {
+        let dir = std::env::temp_dir().join(format!("bw-models-{}", uuid::Uuid::new_v4()));
+        let catalog = list_model_catalog(&dir);
+        let parakeet = catalog.iter().find(|m| m.id == "parakeet-tdt-v3").unwrap();
+        let files = model_artifacts(parakeet);
+        assert_eq!(files.len(), 4);
+        assert!(files.iter().all(|(_, url)| url.contains("parakeet-tdt-0.6b-v3")));
+
+        // Only the encoder present -> not installed
+        std::fs::create_dir_all(dir.join("parakeet-tdt-v3")).unwrap();
+        std::fs::write(dir.join("parakeet-tdt-v3/encoder.int8.onnx"), b"x").unwrap();
+        assert!(!list_model_catalog(&dir).iter().find(|m| m.id == "parakeet-tdt-v3").unwrap().installed);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_sherpa_json_from_stderr() {
+        let stderr = "Started\n/tmp/a.wav\n{\"lang\": \"\", \"text\": \" hello world\", \"tokens\": []}\n----\n";
+        assert_eq!(parse_sherpa_output("", stderr).as_deref(), Some("hello world"));
+        assert_eq!(parse_sherpa_output("no json", ""), None);
+    }
 }

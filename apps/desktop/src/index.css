@@ -59,3 +59,27 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #a1a1aa;
 }
+
+/* ---------- Notch overlay (Dynamic-Island-style pill hanging from the top screen edge) ---------- */
+.notch-shape {
+  border-bottom-left-radius: 22px;
+  border-bottom-right-radius: 22px;
+}
+
+.notch-ear {
+  position: absolute;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+
+.notch-ear-left {
+  left: -12px;
+  background: radial-gradient(circle at 0 100%, transparent 11.5px, #050505 12px);
+}
+
+.notch-ear-right {
+  right: -12px;
+  background: radial-gradient(circle at 100% 100%, transparent 11.5px, #050505 12px);
+}

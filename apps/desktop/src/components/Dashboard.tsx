@@ -108,6 +108,8 @@ export function Dashboard({
   const [paused, setPaused] = useState(false);
 
   const [downloadMap, setDownloadMap] = useState<Record<string, DownloadProgressEvent>>({});
+  const [downloadErrors, setDownloadErrors] = useState<Record<string, string>>({});
+  const [settingsError, setSettingsError] = useState<string | null>(null);
 
   async function refreshAll() {
     const [hist, vocab, styles, ins, devs, mtgs, isPaused] = await Promise.all([
@@ -198,13 +200,19 @@ export function Dashboard({
         status: "connecting",
       },
     }));
+    setDownloadErrors((prev) => {
+      const next = { ...prev };
+      delete next[modelId];
+      return next;
+    });
     try {
       await api.downloadModel(modelId, (ev) => {
         setDownloadMap((prev) => ({ ...prev, [modelId]: ev }));
       });
-      const updated = await api.listModels();
-      onModelsChanged(updated);
+    } catch (err) {
+      setDownloadErrors((prev) => ({ ...prev, [modelId]: String(err) }));
     } finally {
+      onModelsChanged(await api.listModels());
       window.setTimeout(() => {
         setDownloadMap((prev) => {
           const next = { ...prev };
@@ -221,8 +229,14 @@ export function Dashboard({
   }
 
   async function handleSaveSettings(patch: Partial<AppSettings>) {
-    const next = await api.updateSettings({ ...settings, ...patch });
-    onSettingsChanged(next);
+    try {
+      const next = await api.updateSettings({ ...settings, ...patch });
+      setSettingsError(null);
+      onSettingsChanged(next);
+    } catch (err) {
+      // e.g. the chosen hotkey is already taken by another app
+      setSettingsError(String(err));
+    }
   }
 
   async function handleAddVocab(e: React.FormEvent) {
@@ -596,6 +610,12 @@ export function Dashboard({
                         )}
                       </div>
                     </div>
+
+                    {downloadErrors[model.id] && !progress && (
+                      <p className="mt-3 text-[12px] text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2">
+                        Download failed: {downloadErrors[model.id]}
+                      </p>
+                    )}
 
                     {progress && (
                       <div className="mt-4 space-y-1.5">
@@ -1085,6 +1105,12 @@ export function Dashboard({
               </p>
             </div>
 
+            {settingsError && (
+              <div className="text-[12.5px] text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2">
+                {settingsError}
+              </div>
+            )}
+
             {/* Shortcut & Trigger Mode */}
             <section className="bg-white border border-[#E5E7EB] rounded-xl p-5 space-y-4">
               <h2 className="text-[14px] font-semibold">Global Shortcut</h2>
@@ -1179,6 +1205,95 @@ export function Dashboard({
               )}
             </section>
 
+            {/* Dictation Overlay: Capsule vs Notch */}
+            <section className="bg-white border border-[#E5E7EB] rounded-xl p-5 space-y-4">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-[14px] font-semibold">Dictation Overlay</h2>
+                  <p className="text-[12px] text-[#6B7280] mt-0.5">
+                    Choose how BetterWispr shows that it is listening. It never takes focus from your app.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => api.previewOverlay()}
+                  className="shrink-0 px-3 py-1.5 rounded-lg border border-[#E5E7EB] text-[12.5px] font-medium hover:border-[#111111]"
+                >
+                  Preview
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                {(
+                  [
+                    {
+                      id: "notch",
+                      title: "Notch",
+                      desc: "Hangs from the top edge of your screen and expands while you talk.",
+                    },
+                    {
+                      id: "capsule",
+                      title: "Capsule",
+                      desc: "Floating pill just above the taskbar, bottom-center.",
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const selected = (settings.overlayStyle ?? "capsule") === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleSaveSettings({ overlayStyle: opt.id })}
+                      aria-pressed={selected}
+                      className={`h-full flex flex-col justify-start text-left rounded-xl border p-3 transition-colors ${
+                        selected ? "border-[#111111] bg-[#FAFAFA]" : "border-[#E5E7EB] hover:border-[#D1D5DB]"
+                      }`}
+                    >
+                      {/* Mini screen mock */}
+                      <div className="relative w-full h-[76px] rounded-lg bg-gradient-to-b from-[#E5E7EB] to-[#F3F4F6] overflow-hidden">
+                        {opt.id === "notch" ? (
+                          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[92px] h-[18px] bg-[#050505] rounded-b-[10px] flex items-center justify-center gap-[2px]">
+                            {[4, 8, 11, 7, 10, 5].map((h, i) => (
+                              <span key={i} className="w-[2px] rounded-full bg-white" style={{ height: h }} />
+                            ))}
+                          </div>
+                        ) : (
+                          <>
+                            <div className="absolute bottom-[14px] left-1/2 -translate-x-1/2 w-[84px] h-[18px] bg-[#111111] rounded-full flex items-center justify-center gap-[2px]">
+                              {[4, 8, 11, 7, 10, 5].map((h, i) => (
+                                <span key={i} className="w-[2px] rounded-full bg-white" style={{ height: h }} />
+                              ))}
+                            </div>
+                            <div className="absolute bottom-0 inset-x-0 h-[8px] bg-[#D1D5DB]" />
+                          </>
+                        )}
+                      </div>
+                      <div className="mt-2.5 w-full flex items-center justify-between">
+                        <span className="text-[13px] font-medium">{opt.title}</span>
+                        {selected && <Check className="h-3.5 w-3.5" />}
+                      </div>
+                      <div className="text-[11.5px] text-[#6B7280] mt-0.5 leading-snug">{opt.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <label className="flex items-center justify-between pt-1">
+                <div>
+                  <div className="text-[13px] font-medium">Show live captions in the overlay</div>
+                  <div className="text-[12px] text-[#6B7280]">
+                    Shows partial text while you speak (Parakeet), instead of the waveform.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.showCapsulePartials}
+                  onChange={(e) => handleSaveSettings({ showCapsulePartials: e.target.checked })}
+                  className="h-4 w-4 accent-[#111111]"
+                />
+              </label>
+            </section>
+
             {/* Audio & Clipboard */}
             <section className="bg-white border border-[#E5E7EB] rounded-xl p-5 space-y-4">
               <h2 className="text-[14px] font-semibold">Microphone &amp; Clipboard</h2>
@@ -1207,7 +1322,7 @@ export function Dashboard({
                 <div>
                   <div className="text-[13px] font-medium">Restore previous clipboard after paste</div>
                   <div className="text-[12px] text-[#6B7280]">
-                    Backs up your clipboard, pastes via Ctrl + V, and restores after 150ms.
+                    Backs up your clipboard, pastes via Ctrl + V, then puts your previous clipboard back.
                   </div>
                 </div>
                 <input

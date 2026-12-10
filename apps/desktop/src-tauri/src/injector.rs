@@ -187,8 +187,17 @@ pub fn copy_to_clipboard(text: &str) -> Result<()> {
     Ok(())
 }
 
-/// Backs up existing clipboard text via `arboard`, writes cleaned transcript,
-/// waits 20ms, simulates `Ctrl + V` via `enigo`, and restores original clipboard after 150ms.
+/// How long to wait after Ctrl+V before restoring the user's previous clipboard.
+/// Electron/Chromium apps (Slack, Teams, VS Code, Discord) read the clipboard asynchronously;
+/// restoring after only 150ms regularly made them paste the *old* clipboard instead.
+const CLIPBOARD_RESTORE_DELAY_MS: u64 = 450;
+
+/// Maximum time to wait for the user to let go of hotkey modifiers before pasting.
+const MODIFIER_RELEASE_TIMEOUT_MS: u64 = 1200;
+
+/// Backs up existing clipboard text via `arboard`, writes the cleaned transcript, waits until
+/// hotkey modifiers (Alt/Ctrl/Shift/Win) are physically released, simulates `Ctrl + V` via
+/// `enigo`, and restores the original clipboard afterwards.
 /// If input injection fails or is blocked (e.g. elevated admin window), keeps transcript in
 /// the clipboard and returns `InjectionOutcome::CopiedFallback`.
 pub fn inject_text(text: &str, restore_clipboard: bool) -> InjectionOutcome {
@@ -209,8 +218,12 @@ pub fn inject_text(text: &str, restore_clipboard: bool) -> InjectionOutcome {
         };
     }
 
-    // Wait 20ms so clipboard managers and target apps observe the new contents
-    std::thread::sleep(Duration::from_millis(20));
+    // In Hold-to-Talk mode the user usually releases Space before Alt. Pasting while Alt is
+    // still down sends Ctrl+Alt+V (AltGr / "paste special") instead of Ctrl+V.
+    wait_for_modifiers_released(Duration::from_millis(MODIFIER_RELEASE_TIMEOUT_MS));
+
+    // Give clipboard listeners and the target app a moment to observe the new contents
+    std::thread::sleep(Duration::from_millis(30));
 
     let paste_res = simulate_ctrl_v();
     if let Err(err) = paste_res {
@@ -221,13 +234,59 @@ pub fn inject_text(text: &str, restore_clipboard: bool) -> InjectionOutcome {
     }
 
     if restore_clipboard {
-        std::thread::sleep(Duration::from_millis(150));
+        std::thread::sleep(Duration::from_millis(CLIPBOARD_RESTORE_DELAY_MS));
         if let Some(prev) = previous_text {
-            let _ = clipboard.set_text(prev);
+            // Only restore if nothing else replaced the clipboard in the meantime
+            if clipboard.get_text().ok().as_deref() == Some(text) {
+                let _ = clipboard.set_text(prev);
+            }
         }
     }
 
     InjectionOutcome::Pasted
+}
+
+/// Polls the physical keyboard state until Alt, Ctrl, Shift and both Win keys are up
+/// (or the timeout elapses). No-op on non-Windows targets.
+pub fn wait_for_modifiers_released(timeout: Duration) {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{
+            GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+        };
+        let started = std::time::Instant::now();
+        loop {
+            let any_down = [VK_MENU, VK_CONTROL, VK_SHIFT, VK_LWIN, VK_RWIN]
+                .iter()
+                .any(|vk| unsafe { (GetAsyncKeyState(vk.0 as i32) as u16 & 0x8000) != 0 });
+            if !any_down || started.elapsed() >= timeout {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = timeout;
+    }
+}
+
+/// When a global hotkey containing Alt fires, Windows swallows the non-modifier key, so the
+/// foreground app later sees a lone Alt press/release and activates its menu bar (which then
+/// eats the simulated Ctrl+V). Tapping an unassigned virtual key (0xE8, the same "menu mask"
+/// trick AutoHotkey uses) while Alt is held cancels that menu activation.
+pub fn suppress_alt_menu_activation() {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_MENU};
+        let alt_down = unsafe { (GetAsyncKeyState(VK_MENU.0 as i32) as u16 & 0x8000) != 0 };
+        if !alt_down {
+            return;
+        }
+        if let Ok(mut enigo) = Enigo::new(&Settings::default()) {
+            let _ = enigo.key(Key::Other(0xE8), Direction::Click);
+        }
+    }
 }
 
 fn simulate_ctrl_v() -> Result<()> {
@@ -237,12 +296,16 @@ fn simulate_ctrl_v() -> Result<()> {
     enigo
         .key(Key::Control, Direction::Press)
         .map_err(|e| anyhow!("Ctrl press failed: {e}"))?;
-    enigo
-        .key(Key::Unicode('v'), Direction::Click)
-        .map_err(|e| anyhow!("V click failed: {e}"))?;
-    enigo
-        .key(Key::Control, Direction::Release)
-        .map_err(|e| anyhow!("Ctrl release failed: {e}"))?;
+    // Use the virtual-key code for V (0x56) on Windows so non-QWERTY layouts still paste.
+    #[cfg(target_os = "windows")]
+    let v_key = Key::Other(0x56);
+    #[cfg(not(target_os = "windows"))]
+    let v_key = Key::Unicode('v');
+    let click = enigo.key(v_key, Direction::Click);
+    // Always release Ctrl, even if the V click failed, so the key never gets stuck down.
+    let release = enigo.key(Key::Control, Direction::Release);
+    click.map_err(|e| anyhow!("V click failed: {e}"))?;
+    release.map_err(|e| anyhow!("Ctrl release failed: {e}"))?;
 
     Ok(())
 }

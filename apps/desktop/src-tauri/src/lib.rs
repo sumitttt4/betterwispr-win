@@ -10,8 +10,8 @@ use chrono::Utc;
 use cleanup::{count_words, run_cleanup, CleanupMode, CleanupResult, VocabularyEntry};
 use directories::ProjectDirs;
 use injector::{
-    copy_to_clipboard, inject_text, resolve_foreground_context, AppStyleRule, AppToneStyle,
-    ForegroundContext, InjectionOutcome,
+    copy_to_clipboard, inject_text, resolve_foreground_context, suppress_alt_menu_activation,
+    AppStyleRule, AppToneStyle, ForegroundContext, InjectionOutcome,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -21,22 +21,24 @@ use std::sync::{
 };
 use meeting::{summarize_meeting_local, MeetingCaptureHandle, MeetingStatusEvent};
 use storage::{
-    AppSettings, InsightsSummary, MeetingNoteRecord, MeetingSegment, ShortcutTriggerMode, Storage,
-    TranscriptRecord,
+    AppSettings, InsightsSummary, MeetingNoteRecord, MeetingSegment, OverlayStyle,
+    ShortcutTriggerMode, Storage, TranscriptRecord,
 };
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State};
+use tauri::{
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WindowEvent, Wry,
+};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use transcribe::{
-    download_model_file, list_model_catalog, ByokHttpEngine, ModelDescriptor, ParakeetEngine,
+    delete_model_files, download_model_file, list_model_catalog, ByokHttpEngine, ModelDescriptor, ParakeetEngine,
     TranscriptionEngine, WhisperEngine,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DictationStatusPayload {
-    pub phase: String, // "idle" | "listening" | "transcribing" | "copied" | "error"
+    pub phase: String, // "idle" | "listening" | "transcribing" | "pasted" | "copied" | "error"
     pub partial_text: String,
     pub message: Option<String>,
     pub app_exe: Option<String>,
@@ -48,6 +50,7 @@ pub struct AppState {
     pub models_dir: PathBuf,
     pub recorder: Mutex<Option<AudioCaptureHandle>>,
     pub meeting_recorder: Mutex<Option<MeetingCaptureHandle>>,
+    pub mic_test: Mutex<Option<AudioCaptureHandle>>,
     pub active_context: Mutex<Option<ForegroundContext>>,
     pub shortcuts_paused: AtomicBool,
     pub is_listening: AtomicBool,
@@ -69,6 +72,7 @@ impl AppState {
             models_dir,
             recorder: Mutex::new(None),
             meeting_recorder: Mutex::new(None),
+            mic_test: Mutex::new(None),
             active_context: Mutex::new(None),
             shortcuts_paused: AtomicBool::new(false),
             is_listening: AtomicBool::new(false),
@@ -76,33 +80,95 @@ impl AppState {
     }
 }
 
-fn position_capsule_bottom_center(app: &AppHandle) {
-    if let Some(capsule) = app.get_webview_window("capsule") {
-        if let Ok(Some(monitor)) = capsule.current_monitor() {
-            let size = monitor.size();
-            let pos = monitor.position();
-            let scale = monitor.scale_factor();
-            let capsule_w = (260.0 * scale) as i32;
-            let capsule_h = (56.0 * scale) as i32;
-            let margin_bottom = (64.0 * scale) as i32;
+/// Holds the tray "Pause Shortcuts" item so its label can follow the paused state.
+pub struct TrayHandles {
+    pub pause_item: Mutex<Option<MenuItem<Wry>>>,
+}
 
-            let x = pos.x + (size.width as i32 - capsule_w) / 2;
-            let y = pos.y + size.height as i32 - capsule_h - margin_bottom;
-            let _ = capsule.set_position(PhysicalPosition::new(x, y));
-        }
+/// Logical window size for each overlay style. The window is a little larger than the visible
+/// pill so the shadow and expand animation are never clipped.
+fn overlay_window_size(style: OverlayStyle) -> (f64, f64) {
+    match style {
+        OverlayStyle::Capsule => (260.0, 56.0),
+        OverlayStyle::Notch => (400.0, 84.0),
     }
 }
 
-fn show_capsule_no_focus(app: &AppHandle) {
-    position_capsule_bottom_center(app);
+/// Sizes and positions the overlay on the monitor that currently contains the mouse cursor
+/// (falling back to the overlay's current / primary monitor):
+/// - Capsule: bottom-center of the monitor's work area (above the taskbar)
+/// - Notch: flush against the top edge, horizontally centered
+fn position_overlay(app: &AppHandle, style: OverlayStyle) {
+    let Some(overlay) = app.get_webview_window("capsule") else {
+        return;
+    };
+
+    let monitor = app
+        .cursor_position()
+        .ok()
+        .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
+        .or_else(|| overlay.current_monitor().ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else {
+        return;
+    };
+
+    let (w, h) = overlay_window_size(style);
+    let _ = overlay.set_size(LogicalSize::new(w, h));
+
+    let scale = monitor.scale_factor();
+    let phys_w = (w * scale).round() as i32;
+    let phys_h = (h * scale).round() as i32;
+    let area = monitor.work_area();
+    let mon_pos = monitor.position();
+    let mon_size = monitor.size();
+
+    let (x, y) = match style {
+        OverlayStyle::Capsule => {
+            let margin_bottom = (28.0 * scale) as i32;
+            (
+                area.position.x + (area.size.width as i32 - phys_w) / 2,
+                area.position.y + area.size.height as i32 - phys_h - margin_bottom,
+            )
+        }
+        OverlayStyle::Notch => (mon_pos.x + (mon_size.width as i32 - phys_w) / 2, mon_pos.y),
+    };
+    let _ = overlay.set_position(PhysicalPosition::new(x, y));
+}
+
+fn show_capsule_no_focus(app: &AppHandle, style: OverlayStyle) {
+    position_overlay(app, style);
     if let Some(capsule) = app.get_webview_window("capsule") {
+        let _ = capsule.set_focusable(false);
+        let _ = capsule.set_always_on_top(true);
         let _ = capsule.show();
     }
+}
+
+fn set_shortcuts_paused_internal(app: &AppHandle, paused: bool) {
+    let state = app.state::<AppState>();
+    state.shortcuts_paused.store(paused, Ordering::SeqCst);
+    if let Some(handles) = app.try_state::<TrayHandles>() {
+        if let Ok(guard) = handles.pause_item.lock() {
+            if let Some(item) = guard.as_ref() {
+                let _ = item.set_text(if paused {
+                    "Resume Shortcuts"
+                } else {
+                    "Pause Shortcuts"
+                });
+            }
+        }
+    }
+    let _ = app.emit("dictation://shortcuts-paused", paused);
 }
 
 fn hide_capsule_delayed(app: AppHandle, delay_ms: u64) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+        // A new dictation may have started while we were waiting; keep the overlay visible.
+        if app.state::<AppState>().is_listening.load(Ordering::SeqCst) {
+            return;
+        }
         if let Some(capsule) = app.get_webview_window("capsule") {
             let _ = capsule.hide();
         }
@@ -128,7 +194,9 @@ fn begin_capture(app: &AppHandle, state: &AppState) -> Result<(), String> {
         *guard = Some(fg_ctx.clone());
     }
 
-    show_capsule_no_focus(app);
+    // Must run while the hotkey's Alt is still held down (see injector docs).
+    suppress_alt_menu_activation();
+    show_capsule_no_focus(app, settings.overlay_style);
     emit_status(
         app,
         DictationStatusPayload {
@@ -350,14 +418,14 @@ fn finish_capture_and_transcribe(app: AppHandle) {
                 emit_status(
                     &app,
                     DictationStatusPayload {
-                        phase: "idle".into(),
+                        phase: "pasted".into(),
                         partial_text: cleanup_res.cleaned_text,
                         message: None,
                         app_exe: Some(fg_ctx.exe_name),
                         style: Some(fg_ctx.style),
                     },
                 );
-                hide_capsule_delayed(app.clone(), 350);
+                hide_capsule_delayed(app.clone(), 900);
             }
             InjectionOutcome::CopiedFallback { reason } => {
                 let _ = app.emit("dictation://copied-fallback", &reason);
@@ -440,9 +508,15 @@ fn update_settings(
         .map_err(|e| e.to_string())?;
 
     if prev.shortcut != settings.shortcut {
-        let _ = register_shortcut(&app, &settings.shortcut);
+        if let Err(err) = register_shortcut(&app, &settings.shortcut) {
+            // Keep the previous, working shortcut instead of leaving the user with none.
+            let _ = register_shortcut(&app, &prev.shortcut);
+            let _ = state.storage.save_settings(&prev);
+            return Err(err);
+        }
     }
 
+    let _ = app.emit("settings://updated", &settings);
     Ok(settings)
 }
 
@@ -574,10 +648,7 @@ async fn download_model(
 fn delete_model(state: State<'_, AppState>, model_id: String) -> Result<Vec<ModelDescriptor>, String> {
     let catalog = list_model_catalog(&state.models_dir);
     if let Some(item) = catalog.into_iter().find(|m| m.id == model_id) {
-        let target = state.models_dir.join(&item.file_name);
-        if target.exists() {
-            let _ = std::fs::remove_file(&target);
-        }
+        delete_model_files(&state.models_dir, &item);
     }
     Ok(list_model_catalog(&state.models_dir))
 }
@@ -799,9 +870,63 @@ async fn stop_meeting_recording(
 }
 
 #[tauri::command]
-fn set_shortcuts_paused(state: State<'_, AppState>, paused: bool) -> bool {
-    state.shortcuts_paused.store(paused, Ordering::SeqCst);
+fn set_shortcuts_paused(app: AppHandle, paused: bool) -> bool {
+    set_shortcuts_paused_internal(&app, paused);
     paused
+}
+
+/// Starts a real microphone level test (used by onboarding) that emits `mictest://rms`.
+#[tauri::command]
+fn start_mic_test(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    device: Option<String>,
+) -> Result<(), String> {
+    if let Ok(mut guard) = state.mic_test.lock() {
+        if let Some(prev) = guard.take() {
+            let _ = prev.stop();
+        }
+        let device = device.filter(|d| !d.is_empty() && d != "default");
+        let emitter = app.clone();
+        let handle = AudioCaptureHandle::start(device, move |payload| {
+            let _ = emitter.emit("mictest://rms", payload);
+        })
+        .map_err(|e| format!("Microphone error: {e}"))?;
+        *guard = Some(handle);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn stop_mic_test(state: State<'_, AppState>) {
+    let handle = state.mic_test.lock().ok().and_then(|mut g| g.take());
+    if let Some(h) = handle {
+        let _ = h.stop();
+    }
+}
+
+/// Briefly shows the overlay in its current style so users can preview Capsule vs Notch.
+#[tauri::command]
+fn preview_overlay(app: AppHandle, state: State<'_, AppState>) {
+    if state.is_listening.load(Ordering::SeqCst) {
+        return;
+    }
+    let settings = state
+        .storage
+        .get_settings()
+        .unwrap_or_else(|_| AppSettings::default());
+    show_capsule_no_focus(&app, settings.overlay_style);
+    emit_status(
+        &app,
+        DictationStatusPayload {
+            phase: "idle".into(),
+            partial_text: String::new(),
+            message: None,
+            app_exe: None,
+            style: None,
+        },
+    );
+    hide_capsule_delayed(app, 2400);
 }
 
 #[tauri::command]
@@ -816,6 +941,19 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(AppState::new())
+        .manage(TrayHandles {
+            pause_item: Mutex::new(None),
+        })
+        .on_window_event(|window, event| {
+            // Closing the dashboard hides it to the tray instead of destroying it; otherwise
+            // "Open Dashboard" in the tray silently stops working.
+            if window.label() == "main" {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .setup(|app| {
             let handle = app.handle();
             let state = app.state::<AppState>();
@@ -824,8 +962,11 @@ pub fn run() {
                 .get_settings()
                 .unwrap_or_else(|_| AppSettings::default());
 
-            // Position floating capsule bottom-center without stealing focus
-            position_capsule_bottom_center(handle);
+            // Overlay must never take focus, or Ctrl+V would paste into it
+            if let Some(overlay) = app.get_webview_window("capsule") {
+                let _ = overlay.set_focusable(false);
+            }
+            position_overlay(handle, settings.overlay_style);
 
             // Hide dashboard on startup if configured and onboarding already completed
             if settings.launch_minimized && settings.onboarding_completed {
@@ -846,10 +987,16 @@ pub fn run() {
                 MenuItem::with_id(app, "pause_shortcuts", "Pause Shortcuts", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open_item, &pause_item, &quit_item])?;
+            if let Ok(mut guard) = app.state::<TrayHandles>().pause_item.lock() {
+                *guard = Some(pause_item.clone());
+            }
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("BetterWispr - Hold Alt + Space to dictate")
+                .tooltip(format!(
+                    "BetterWispr - Hold {} to dictate",
+                    settings.shortcut.replace('+', " + ")
+                ))
                 .on_menu_event(|app_handle, event| match event.id.as_ref() {
                     "open_dashboard" => {
                         if let Some(win) = app_handle.get_webview_window("main") {
@@ -859,10 +1006,11 @@ pub fn run() {
                         }
                     }
                     "pause_shortcuts" => {
-                        let st = app_handle.state::<AppState>();
-                        let now_paused = !st.shortcuts_paused.load(Ordering::SeqCst);
-                        st.shortcuts_paused.store(now_paused, Ordering::SeqCst);
-                        let _ = app_handle.emit("dictation://shortcuts-paused", now_paused);
+                        let now_paused = !app_handle
+                            .state::<AppState>()
+                            .shortcuts_paused
+                            .load(Ordering::SeqCst);
+                        set_shortcuts_paused_internal(app_handle, now_paused);
                     }
                     "quit" => {
                         app_handle.exit(0);
@@ -918,6 +1066,9 @@ pub fn run() {
             stop_meeting_recording,
             set_shortcuts_paused,
             get_shortcuts_paused,
+            preview_overlay,
+            start_mic_test,
+            stop_mic_test,
         ])
         .run(tauri::generate_context!())
         .expect("error while running BetterWispr for Windows");

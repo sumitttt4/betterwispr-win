@@ -22,8 +22,27 @@ impl Default for ShortcutTriggerMode {
     }
 }
 
+/// Visual style of the always-on-top dictation overlay.
+/// - `Capsule`: floating pill near the bottom-center of the active monitor.
+/// - `Notch`: Dynamic-Island-style pill attached to the top edge of the active monitor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OverlayStyle {
+    Capsule,
+    Notch,
+}
+
+impl Default for OverlayStyle {
+    fn default() -> Self {
+        Self::Capsule
+    }
+}
+
+// `#[serde(default)]` keeps settings saved by older versions loadable when new fields are
+// added (previously a missing field made parsing fail and silently reset every setting,
+// including `onboarding_completed`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
     pub shortcut: String,
     pub trigger_mode: ShortcutTriggerMode,
@@ -33,6 +52,7 @@ pub struct AppSettings {
     pub language: String,
     pub restore_clipboard: bool,
     pub show_capsule_partials: bool,
+    pub overlay_style: OverlayStyle,
     pub launch_minimized: bool,
     pub onboarding_completed: bool,
     pub ollama_url: String,
@@ -51,6 +71,7 @@ impl Default for AppSettings {
             language: "en".into(),
             restore_clipboard: true,
             show_capsule_partials: true,
+            overlay_style: OverlayStyle::Capsule,
             launch_minimized: false,
             onboarding_completed: false,
             ollama_url: "http://localhost:11434".into(),
@@ -563,5 +584,14 @@ mod tests {
         assert_eq!(insights.streak_days, 1);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_settings_without_new_fields_still_parse() {
+        let legacy = r#"{"shortcut":"F8","triggerMode":"press_to_toggle","onboardingCompleted":true}"#;
+        let parsed: AppSettings = serde_json::from_str(legacy).expect("legacy settings parse");
+        assert_eq!(parsed.shortcut, "F8");
+        assert!(parsed.onboarding_completed);
+        assert_eq!(parsed.overlay_style, OverlayStyle::Capsule);
     }
 }
