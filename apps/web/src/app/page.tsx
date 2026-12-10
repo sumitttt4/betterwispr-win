@@ -2,18 +2,29 @@
 
 import { useState } from "react";
 import { Check, Copy, Download, Github, Terminal } from "lucide-react";
+import {
+  DIRECT_EXE_URL,
+  DownloadModal,
+  RELEASE_TAG_URL,
+  REPO_URL,
+  triggerDirectDownload,
+} from "@/components/DownloadModal";
 import { HeroCapsuleSimulator } from "@/components/HeroCapsuleSimulator";
 import { SpeedRace } from "@/components/SpeedRace";
 import { BentoFeatures } from "@/components/BentoFeatures";
 import { HistoryInsightsDemo } from "@/components/HistoryInsightsDemo";
 import { SetupAndFaq } from "@/components/SetupAndFaq";
 
-const REPO_URL = "https://github.com/sumitttt4/betterwispr-win";
-const RELEASES_URL = "https://github.com/sumitttt4/betterwispr-win/releases/latest";
 const WINGET_CMD = "winget install BetterWispr";
 
 export default function HomePage() {
   const [copiedWinget, setCopiedWinget] = useState(false);
+  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
+
+  function handleDownloadClick() {
+    triggerDirectDownload(DIRECT_EXE_URL);
+    setDownloadModalOpen(true);
+  }
 
   async function copyWinget() {
     try {
@@ -75,107 +86,110 @@ export default function HomePage() {
               <Github className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">GitHub</span>
             </a>
-            <a
-              href={RELEASES_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#F5F6FA] text-[#09090B] text-[13px] font-medium hover:bg-white transition-colors"
+            <button
+              type="button"
+              onClick={handleDownloadClick}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#F5F6FA] text-[#09090B] text-[13px] font-medium hover:bg-white transition-colors cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               Download
-            </a>
+            </button>
           </div>
         </div>
       </header>
 
       <main>
-        {/* Full-Bleed Sculptural Dark Hero (inspired by betterwispr.com 50/50 split) */}
+        {/* Centered Editorial Dark Hero with Classical Halftone Colonnade */}
         <section
           className="relative isolate overflow-hidden bg-[#09090B] border-b border-white/[0.08]"
           aria-labelledby="hero-title"
         >
-          <div className="max-w-[1040px] mx-auto px-6 relative z-10 pt-14 pb-10 lg:flex lg:min-h-[640px] lg:items-center lg:py-20">
-            <div className="max-w-[540px] text-center lg:text-left mx-auto lg:mx-0">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#111218]/90 border border-white/10 font-mono-code text-[11px] uppercase tracking-wider text-[#969BB0] mb-6">
-                <span className="h-2 w-2 rounded-full bg-[#10B981]" />
-                Open source dictation for Windows
-              </div>
+          {/* User's classical halftone colonnade artwork in dark-mode cobalt printmaking */}
+          <img
+            src="/assets/halftone-colonnade.jpg"
+            alt=""
+            aria-hidden="true"
+            className="halftone-dark pointer-events-none select-none absolute inset-0 h-full w-full object-cover object-center opacity-50"
+          />
+          {/* Radial obsidian vignette keeping center typography razor-sharp and bottom edge seamless */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(ellipse 68% 64% at 50% 44%, rgba(9,9,11,0.86) 0%, rgba(9,9,11,0.52) 58%, rgba(9,9,11,0.92) 100%)",
+            }}
+          />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#09090B] to-transparent" />
 
-              <h1
-                id="hero-title"
-                className="font-display text-[56px] sm:text-[68px] lg:text-[78px] leading-[0.98] tracking-[-0.02em] text-[#F5F6FA]"
-              >
-                Speak it messy.
-                <br />
-                Send it clean.
-              </h1>
-
-              <p className="text-[16px] sm:text-[17.5px] leading-relaxed text-[#969BB0] max-w-[460px] mx-auto lg:mx-0 mt-6">
-                Hold{" "}
-                <kbd className="font-mono-code text-[13px] px-1.5 py-0.5 rounded bg-[#161822] border border-white/15 text-[#F5F6FA]">
-                  Alt + Space
-                </kbd>{" "}
-                in any app and just talk. BetterWispr drops the ums and false starts, spells names
-                your way, and writes in the style you set for each app. Speech stays on your PC.
-              </p>
-
-              {/* Primary Download & Winget CTAs */}
-              <div className="mt-8 flex flex-col sm:flex-row items-center lg:items-start justify-center lg:justify-start gap-3">
-                <a
-                  href={RELEASES_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-[#F5F6FA] text-[#09090B] text-[14px] font-semibold hover:bg-white transition-colors w-full sm:w-auto"
-                >
-                  <Download className="h-4 w-4" />
-                  Download for Windows (.exe)
-                </a>
-
-                <button
-                  type="button"
-                  onClick={copyWinget}
-                  className="inline-flex items-center justify-between gap-3 h-11 px-4 rounded-xl bg-[#111218]/90 border border-white/15 hover:border-white/35 transition-colors cursor-pointer w-full sm:w-auto"
-                  aria-label="Copy winget install command"
-                >
-                  <span className="inline-flex items-center gap-2 font-mono-code text-[12.5px] text-[#F5F6FA]">
-                    <Terminal className="h-3.5 w-3.5 text-[#969BB0]" />
-                    {WINGET_CMD}
-                  </span>
-                  {copiedWinget ? (
-                    <Check className="h-3.5 w-3.5 text-[#10B981]" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5 text-[#969BB0]" />
-                  )}
-                </button>
-              </div>
-
-              <p className="mt-4 font-mono-code text-[11.5px] text-[#6E738A]">
-                Free · Apache 2.0 · Windows 10 / 11 (x64) · Tauri v2 + Rust
-              </p>
-
-              <ul
-                className="mt-7 flex flex-wrap justify-center lg:justify-start gap-x-5 gap-y-2 text-[13px] text-[#D4D7E5]"
-                aria-label="Product essentials"
-              >
-                {["No account", "Local speech models", "Meeting notes built in"].map((text) => (
-                  <li key={text} className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-[#10B981]" />
-                    {text}
-                  </li>
-                ))}
-              </ul>
+          <div className="max-w-[1040px] mx-auto px-6 relative z-10 py-20 sm:py-28 lg:py-32 text-center">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#111218]/90 backdrop-blur-md border border-white/10 font-mono-code text-[11px] uppercase tracking-wider text-[#969BB0] mb-6">
+              <span className="h-2 w-2 rounded-full bg-[#10B981]" />
+              Open source dictation for Windows
             </div>
-          </div>
 
-          {/* Right-side museum sculpture artwork seamlessly blended into obsidian */}
-          <div className="relative h-[320px] sm:h-[400px] lg:absolute lg:inset-0 lg:h-full pointer-events-none select-none">
-            <img
-              src="/assets/hero-statue-dark.jpg"
-              alt="Classical marble sculpture with subtle acoustic wave arcs"
-              className="h-full w-full object-cover object-right opacity-95"
-            />
-            <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#09090B] via-[#09090B]/65 to-transparent" />
-            <div className="lg:hidden absolute inset-0 bg-gradient-to-b from-[#09090B] via-transparent to-[#09090B]" />
+            <h1
+              id="hero-title"
+              className="font-display text-[56px] sm:text-[72px] lg:text-[84px] leading-[1.0] tracking-[-0.02em] text-[#F5F6FA] max-w-[780px] mx-auto"
+            >
+              Speak it messy.
+              <br />
+              Send it clean.
+            </h1>
+
+            <p className="text-[16px] sm:text-[18px] leading-relaxed text-[#D4D7E5] max-w-[560px] mx-auto mt-6">
+              Hold{" "}
+              <kbd className="font-mono-code text-[13px] px-1.5 py-0.5 rounded bg-[#161822] border border-white/15 text-[#F5F6FA]">
+                Alt + Space
+              </kbd>{" "}
+              in any app and just talk. BetterWispr drops the ums and false starts, spells names
+              your way, and writes in the style you set for each app. Speech stays on your PC.
+            </p>
+
+            {/* Primary Download & Winget CTAs */}
+            <div className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={handleDownloadClick}
+                className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-xl bg-[#F5F6FA] text-[#09090B] text-[14px] font-semibold whitespace-nowrap shrink-0 hover:bg-white transition-colors cursor-pointer w-full sm:w-auto"
+              >
+                <Download className="h-4 w-4 shrink-0" />
+                Download for Windows (.exe)
+              </button>
+
+              <button
+                type="button"
+                onClick={copyWinget}
+                className="inline-flex items-center justify-between gap-3 h-11 px-4 rounded-xl bg-[#111218]/90 backdrop-blur-md border border-white/15 hover:border-white/35 whitespace-nowrap shrink-0 transition-colors cursor-pointer w-full sm:w-auto"
+                aria-label="Copy winget install command"
+              >
+                <span className="inline-flex items-center gap-2 font-mono-code text-[12.5px] text-[#F5F6FA] whitespace-nowrap">
+                  <Terminal className="h-3.5 w-3.5 text-[#969BB0] shrink-0" />
+                  {WINGET_CMD}
+                </span>
+                {copiedWinget ? (
+                  <Check className="h-3.5 w-3.5 text-[#10B981] shrink-0" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 text-[#969BB0] shrink-0" />
+                )}
+              </button>
+            </div>
+
+            <p className="mt-4 font-mono-code text-[11.5px] text-[#969BB0]">
+              Free · Apache 2.0 · Windows 10 / 11 (x64) · Tauri v2 + Rust
+            </p>
+
+            <ul
+              className="mt-7 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[13px] text-[#D4D7E5]"
+              aria-label="Product essentials"
+            >
+              {["No account", "Local speech models", "Meeting notes built in"].map((text) => (
+                <li key={text} className="flex items-center gap-2">
+                  <Check className="h-3.5 w-3.5 text-[#10B981]" />
+                  {text}
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 
@@ -187,45 +201,36 @@ export default function HomePage() {
         <HistoryInsightsDemo />
         <SetupAndFaq />
 
-        {/* Monumental Closing CTA featuring user's classical halftone colonnade artwork */}
-        <section className="relative isolate overflow-hidden border-t border-white/[0.08] py-24 md:py-32 bg-[#07080D]">
-          <img
-            src="/assets/halftone-colonnade.jpg"
-            alt=""
-            aria-hidden="true"
-            className="halftone-dark pointer-events-none select-none absolute inset-0 h-full w-full object-cover object-center opacity-45"
-          />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#09090B] via-[#09090B]/40 to-[#09090B]" />
-
-          <div className="relative z-10 max-w-[720px] mx-auto px-6 text-center">
+        {/* Closing CTA Band */}
+        <section className="relative isolate overflow-hidden border-t border-white/[0.08] py-20 md:py-28 bg-[#0B0C11]">
+          <div className="max-w-[720px] mx-auto px-6 text-center">
             <p className="font-mono-code text-[11.5px] uppercase tracking-wider text-[#4F7CFF] mb-3">
               Zero accounts · Zero subscriptions · Zero cloud audio
             </p>
-            <h2 className="font-display text-[48px] sm:text-[62px] leading-[1.02] text-[#F5F6FA]">
+            <h2 className="font-display text-[48px] sm:text-[60px] leading-[1.02] text-[#F5F6FA]">
               Your words stay on your PC.
             </h2>
-            <p className="text-[16px] text-[#D4D7E5] max-w-[500px] mx-auto mt-5 leading-relaxed">
+            <p className="text-[16px] text-[#969BB0] max-w-[500px] mx-auto mt-5 leading-relaxed">
               Install BetterWispr for Windows in sixty seconds. Free and open source under Apache
               2.0.
             </p>
 
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <a
-                href={RELEASES_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-xl bg-[#F5F6FA] text-[#09090B] text-[14px] font-semibold hover:bg-white transition-colors w-full sm:w-auto"
+              <button
+                type="button"
+                onClick={handleDownloadClick}
+                className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-xl bg-[#F5F6FA] text-[#09090B] text-[14px] font-semibold whitespace-nowrap hover:bg-white transition-colors cursor-pointer w-full sm:w-auto"
               >
-                <Download className="h-4 w-4" />
+                <Download className="h-4 w-4 shrink-0" />
                 Download for Windows (.exe)
-              </a>
+              </button>
               <a
                 href={REPO_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-[#09090B]/80 backdrop-blur-md border border-white/20 text-[#F5F6FA] text-[14px] font-medium hover:border-white/45 transition-colors w-full sm:w-auto"
+                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-[#111218] border border-white/15 text-[#F5F6FA] text-[14px] font-medium whitespace-nowrap hover:border-white/35 transition-colors w-full sm:w-auto"
               >
-                <Github className="h-4 w-4" />
+                <Github className="h-4 w-4 shrink-0" />
                 Star on GitHub
               </a>
             </div>
@@ -251,7 +256,7 @@ export default function HomePage() {
               GitHub
             </a>
             <a
-              href={RELEASES_URL}
+              href={RELEASE_TAG_URL}
               target="_blank"
               rel="noreferrer"
               className="hover:text-[#F5F6FA] transition-colors"
@@ -269,6 +274,8 @@ export default function HomePage() {
           </div>
         </div>
       </footer>
+
+      <DownloadModal open={downloadModalOpen} onClose={() => setDownloadModalOpen(false)} />
     </div>
   );
 }

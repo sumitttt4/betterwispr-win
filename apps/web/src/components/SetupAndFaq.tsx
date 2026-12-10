@@ -75,7 +75,7 @@ export function SetupAndFaq() {
                     {step.num}
                   </span>
                   <div className="mt-6">
-                    <h3 className="text-[16.5px] font-semibold text-[#F5F6FA] mb-2">
+                    <h3 className="text-[16px] font-semibold text-[#F5F6FA] whitespace-nowrap mb-2">
                       {step.title}
                     </h3>
                     <p className="text-[13px] leading-relaxed text-[#969BB0]">{step.body}</p>
