@@ -4,6 +4,8 @@ export type AppToneStyle = "very_casual" | "casual" | "work" | "email";
 
 export type ShortcutTriggerMode = "hold_to_talk" | "press_to_toggle";
 
+export type OverlayStyle = "capsule" | "notch";
+
 export interface ByokConfig {
   enabled: boolean;
   provider: "openai" | "sarvam" | "smallest";
@@ -22,6 +24,7 @@ export interface AppSettings {
   language: string;
   restoreClipboard: boolean;
   showCapsulePartials: boolean;
+  overlayStyle: OverlayStyle;
   launchMinimized: boolean;
   onboardingCompleted: boolean;
   ollamaUrl: string;
@@ -102,7 +105,7 @@ export interface RmsPayload {
 }
 
 export interface DictationStatusPayload {
-  phase: "idle" | "listening" | "transcribing" | "copied" | "error";
+  phase: "idle" | "listening" | "transcribing" | "pasted" | "copied" | "error";
   partialText: string;
   message?: string | null;
   appExe?: string | null;
