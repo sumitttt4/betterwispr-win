@@ -31,7 +31,8 @@ use tauri::{
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use transcribe::{
-    delete_model_files, download_model_file, list_model_catalog, ByokHttpEngine, ModelDescriptor, ParakeetEngine,
+    delete_model_files, download_model_file, find_runtime, list_model_catalog, runtime_kind_for,
+    ByokHttpEngine, ModelDescriptor, ParakeetEngine,
     TranscriptionEngine, WhisperEngine,
 };
 
@@ -48,6 +49,8 @@ pub struct DictationStatusPayload {
 pub struct AppState {
     pub storage: Arc<Storage>,
     pub models_dir: PathBuf,
+    /// `<install dir>/runtimes`, holding the bundled sherpa-onnx and whisper.cpp runners.
+    pub runtimes_dir: std::sync::OnceLock<PathBuf>,
     pub recorder: Mutex<Option<AudioCaptureHandle>>,
     pub meeting_recorder: Mutex<Option<MeetingCaptureHandle>>,
     pub mic_test: Mutex<Option<AudioCaptureHandle>>,
@@ -70,6 +73,7 @@ impl AppState {
         Self {
             storage: Arc::new(storage),
             models_dir,
+            runtimes_dir: std::sync::OnceLock::new(),
             recorder: Mutex::new(None),
             meeting_recorder: Mutex::new(None),
             mic_test: Mutex::new(None),
@@ -173,6 +177,47 @@ fn hide_capsule_delayed(app: AppHandle, delay_ms: u64) {
             let _ = capsule.hide();
         }
     });
+}
+
+fn locate_runtime(state: &AppState, model_id: &str) -> Option<PathBuf> {
+    find_runtime(
+        runtime_kind_for(model_id),
+        state.runtimes_dir.get().map(|p| p.as_path()),
+        &state.models_dir,
+    )
+}
+
+/// Picks the transcription engine for the current settings (BYOK, Parakeet or Whisper).
+fn build_engine(state: &AppState, settings: &AppSettings) -> Box<dyn TranscriptionEngine> {
+    if settings.byok.enabled {
+        return Box::new(ByokHttpEngine::new(settings.byok.clone()));
+    }
+    let id = settings.active_model_id.as_str();
+    let runner = locate_runtime(state, id);
+    match id {
+        "parakeet-tdt-v3" => Box::new(ParakeetEngine::new(
+            state.models_dir.join("parakeet-tdt-v3"),
+            runner,
+        )),
+        "whisper-small-en" => Box::new(WhisperEngine::new(
+            id,
+            state.models_dir.join("whisper-small-en.bin"),
+            runner,
+        )),
+        _ => Box::new(WhisperEngine::new(
+            "whisper-large-v3-turbo",
+            state.models_dir.join("whisper-large-v3-turbo.bin"),
+            runner,
+        )),
+    }
+}
+
+fn catalog_with_runtimes(state: &AppState) -> Vec<ModelDescriptor> {
+    let mut catalog = list_model_catalog(&state.models_dir);
+    for m in &mut catalog {
+        m.runtime_ready = locate_runtime(state, &m.id).is_some();
+    }
+    catalog
 }
 
 fn emit_status(app: &AppHandle, payload: DictationStatusPayload) {
@@ -324,18 +369,7 @@ fn finish_capture_and_transcribe(app: AppHandle) {
         let vocab = state.storage.list_vocabulary().unwrap_or_default();
 
         // Dispatch to active local engine or BYOK fallback
-        let engine: Box<dyn TranscriptionEngine> = if settings.byok.enabled {
-            Box::new(ByokHttpEngine::new(settings.byok.clone()))
-        } else if settings.active_model_id == "parakeet-tdt-v3" {
-            Box::new(ParakeetEngine::new(state.models_dir.join("parakeet-tdt-v3")))
-        } else {
-            let file = if settings.active_model_id == "whisper-small-en" {
-                "whisper-small-en.bin"
-            } else {
-                "whisper-large-v3-turbo.bin"
-            };
-            Box::new(WhisperEngine::new(state.models_dir.join(file)))
-        };
+        let engine = build_engine(&state, &settings);
 
         let raw_output = match engine
             .transcribe(&captured.samples_16k, &settings.language)
@@ -614,7 +648,7 @@ fn get_insights(state: State<'_, AppState>) -> Result<InsightsSummary, String> {
 
 #[tauri::command]
 fn list_models(state: State<'_, AppState>) -> Vec<ModelDescriptor> {
-    list_model_catalog(&state.models_dir)
+    catalog_with_runtimes(&state)
 }
 
 #[tauri::command]
@@ -636,7 +670,7 @@ async fn download_model(
     .await
     .map_err(|e| e.to_string())?;
 
-    let updated = list_model_catalog(&state.models_dir)
+    let updated = catalog_with_runtimes(&state)
         .into_iter()
         .find(|m| m.id == model_id)
         .ok_or_else(|| "Model missing after download".to_string())?;
@@ -650,7 +684,7 @@ fn delete_model(state: State<'_, AppState>, model_id: String) -> Result<Vec<Mode
     if let Some(item) = catalog.into_iter().find(|m| m.id == model_id) {
         delete_model_files(&state.models_dir, &item);
     }
-    Ok(list_model_catalog(&state.models_dir))
+    Ok(catalog_with_runtimes(&state))
 }
 
 #[tauri::command]
@@ -783,18 +817,7 @@ async fn stop_meeting_recording(
         .unwrap_or_else(|_| AppSettings::default());
     let vocab = state.storage.list_vocabulary().unwrap_or_default();
 
-    let engine: Box<dyn TranscriptionEngine> = if settings.byok.enabled {
-        Box::new(ByokHttpEngine::new(settings.byok.clone()))
-    } else if settings.active_model_id == "parakeet-tdt-v3" {
-        Box::new(ParakeetEngine::new(state.models_dir.join("parakeet-tdt-v3")))
-    } else {
-        let file = if settings.active_model_id == "whisper-small-en" {
-            "whisper-small-en.bin"
-        } else {
-            "whisper-large-v3-turbo.bin"
-        };
-        Box::new(WhisperEngine::new(state.models_dir.join(file)))
-    };
+    let engine = build_engine(&state, &settings);
 
     let mut segments = Vec::new();
     if !captured.mic_16k.is_empty() {
@@ -957,6 +980,9 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle();
             let state = app.state::<AppState>();
+            if let Ok(res) = app.path().resource_dir() {
+                let _ = state.runtimes_dir.set(res.join("runtimes"));
+            }
             let settings = state
                 .storage
                 .get_settings()

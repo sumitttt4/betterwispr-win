@@ -38,3 +38,7 @@ Thumbs.db
 .idea/
 apps/desktop/src-tauri/gen/
 *.tsbuildinfo
+
+# Speech runtimes fetched at build time
+apps/desktop/src-tauri/runtimes/*
+!apps/desktop/src-tauri/runtimes/README.md
