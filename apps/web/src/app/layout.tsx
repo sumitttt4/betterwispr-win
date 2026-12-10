@@ -35,9 +35,11 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${dmSans.variable} ${instrumentSerif.variable} ${geistMono.variable}`}
+      className={`dark ${dmSans.variable} ${instrumentSerif.variable} ${geistMono.variable}`}
     >
-      <body className="min-h-screen bg-[#FAFAFA] text-[#111111] antialiased">{children}</body>
+      <body className="min-h-screen bg-[#09090B] text-[#F5F6FA] antialiased selection:bg-[#4F7CFF]/30 selection:text-white">
+        {children}
+      </body>
     </html>
   );
 }
