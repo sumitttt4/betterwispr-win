@@ -8,12 +8,12 @@ const STEPS = [
   {
     num: "01",
     title: "Set up once",
-    body: "Install the Windows .exe or run winget. Download Parakeet TDT v3 (640 MB) in one click. No account, no login, no API key required.",
+    body: "Run the Windows installer, then download Parakeet TDT v3 (about 640 MB) in one click. No account, no login, no API key.",
   },
   {
     num: "02",
     title: "Hold and speak",
-    body: "Hold Alt + Space in Slack, Outlook, VS Code, or any Windows text field. The frameless capsule appears bottom-center without stealing focus.",
+    body: "Hold Alt + Space in Slack, Outlook, VS Code, or any text field. The notch (or capsule) appears without stealing focus.",
   },
   {
     num: "03",
@@ -33,11 +33,15 @@ const FAQS = [
   },
   {
     q: "What happens if I dictate into an elevated Administrator window?",
-    a: "Windows UIPI blocks simulated keystrokes into elevated admin windows unless BetterWispr is also elevated. When auto-paste is blocked, BetterWispr keeps the cleaned transcript on your clipboard and shows a subtle 'Copied to clipboard' badge in the capsule so you never lose a word.",
+    a: "Windows UIPI blocks simulated keystrokes into elevated admin windows unless BetterWispr is also elevated. When auto-paste is blocked, BetterWispr keeps the cleaned transcript on your clipboard and shows a subtle 'Copied' badge in the notch or capsule so you never lose a word.",
   },
   {
     q: "How does Medium cleanup with Ollama work?",
     a: "Light cleanup is instant and deterministic using Rust regex rules. If you want deeper phrasing polish or structured email rewrites, switch to Medium mode in Settings and point BetterWispr to your local Ollama instance at http://localhost:11434.",
+  },
+  {
+    q: "What is notch mode?",
+    a: "Notch mode shows the listening indicator as a black pill hanging from the top edge of your screen, similar to a phone's dynamic island. It expands while you talk and tucks away once your text is pasted. Prefer something lower? Switch to the floating capsule in Settings → Dictation Overlay.",
   },
   {
     q: "Is BetterWispr for Windows open source?",

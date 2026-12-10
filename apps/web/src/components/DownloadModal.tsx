@@ -85,7 +85,7 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
               <span className="font-mono-code text-[12.5px] text-[#F5F6FA]">
                 BetterWispr_0.1.0_x64-setup.exe
               </span>{" "}
-              (4.6 MB) is downloading now.
+              (4.8 MB) is downloading now.
             </p>
 
             {/* Quick Start Steps */}
@@ -96,7 +96,7 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="font-mono-code text-[11px] text-[#4F7CFF] mt-0.5">02</span>
-                <span>Download Parakeet TDT v3 (640 MB) once for 100% offline dictation.</span>
+                <span>Pick Notch or Capsule, then download Parakeet TDT v3 (about 640 MB) once for offline dictation.</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="font-mono-code text-[11px] text-[#4F7CFF] mt-0.5">03</span>
@@ -157,7 +157,7 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
                 onClick={() => triggerDirectDownload(DIRECT_MSI_URL)}
                 className="hover:text-[#F5F6FA] underline underline-offset-4 cursor-pointer"
               >
-                Download .msi installer (6.5 MB)
+                Download .msi installer (6.8 MB)
               </button>
             </div>
           </motion.div>
