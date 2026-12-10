@@ -341,7 +341,7 @@ export function HeroCapsuleSimulator() {
         </div>
 
         {/* Mock Windows desktop */}
-        <div className="relative rounded-[22px] p-[1px] bg-gradient-to-b from-white/20 via-white/[0.06] to-white/[0.02] shadow-[0_40px_120px_-20px_rgba(79,124,255,0.25),0_24px_64px_rgba(0,0,0,0.6)]">
+        <div className="relative rounded-[22px] p-[1px] bg-gradient-to-b from-white/20 via-white/[0.06] to-white/[0.02] shadow-[0_40px_120px_-30px_rgba(255,255,255,0.08),0_24px_64px_rgba(0,0,0,0.6)]">
           <div className="relative rounded-[21px] overflow-hidden bg-[#0B0C12]">
             {/* Wallpaper */}
             <div
@@ -349,7 +349,7 @@ export function HeroCapsuleSimulator() {
               className="absolute inset-0"
               style={{
                 background:
-                  "radial-gradient(120% 80% at 20% 0%, rgba(79,124,255,0.28) 0%, rgba(11,12,18,0) 55%), radial-gradient(90% 70% at 100% 100%, rgba(16,185,129,0.14) 0%, rgba(11,12,18,0) 60%)",
+                  "radial-gradient(120% 80% at 50% -10%, rgba(255,255,255,0.07) 0%, rgba(11,12,18,0) 60%), radial-gradient(70% 60% at 100% 100%, rgba(16,185,129,0.06) 0%, rgba(11,12,18,0) 60%)",
               }}
             />
 
