@@ -23,6 +23,9 @@ pub struct ModelDescriptor {
     pub download_url: String,
     pub file_name: String,
     pub installed: bool,
+    /// Whether the speech runtime this model needs was found (bundled or user-provided).
+    #[serde(default)]
+    pub runtime_ready: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -81,13 +84,65 @@ pub trait TranscriptionEngine: Send + Sync {
 }
 
 /// Local Sherpa-ONNX Parakeet TDT v3 engine (fast CPU/DirectML + live partial captions).
+/// Which bundled speech runtime an engine needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeKind {
+    Sherpa,
+    Whisper,
+}
+
+impl RuntimeKind {
+    fn folder(self) -> &'static str {
+        match self {
+            RuntimeKind::Sherpa => "sherpa-onnx",
+            RuntimeKind::Whisper => "whisper",
+        }
+    }
+    fn exe(self) -> &'static str {
+        match self {
+            RuntimeKind::Sherpa => "sherpa-onnx-offline.exe",
+            RuntimeKind::Whisper => "whisper-cli.exe",
+        }
+    }
+}
+
+/// Locates a speech runtime executable. Looks first in the runtimes bundled with the installer
+/// (`<install dir>/runtimes/<kind>/`), then in the user's models folder as a manual override.
+pub fn find_runtime(kind: RuntimeKind, bundled_dir: Option<&Path>, models_dir: &Path) -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(dir) = bundled_dir {
+        candidates.push(dir.join(kind.folder()).join(kind.exe()));
+    }
+    candidates.push(models_dir.join(kind.folder()).join(kind.exe()));
+    candidates.push(models_dir.join("parakeet-tdt-v3").join(kind.exe()));
+    candidates.push(models_dir.join(kind.exe()));
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// Builds a runner command with its folder as working directory (so its DLLs load) and,
+/// on Windows, without flashing a console window.
+fn runner_command(exe: &Path) -> tokio::process::Command {
+    let mut cmd = tokio::process::Command::new(exe);
+    if let Some(dir) = exe.parent() {
+        cmd.current_dir(dir);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd.kill_on_drop(true);
+    cmd
+}
+
 pub struct ParakeetEngine {
     pub model_dir: PathBuf,
+    pub runner: Option<PathBuf>,
 }
 
 impl ParakeetEngine {
-    pub fn new(model_dir: PathBuf) -> Self {
-        Self { model_dir }
+    pub fn new(model_dir: PathBuf, runner: Option<PathBuf>) -> Self {
+        Self { model_dir, runner }
     }
 
     pub fn is_ready(&self) -> bool {
@@ -138,9 +193,8 @@ impl TranscriptionEngine for ParakeetEngine {
             ));
             tokio::fs::write(&tmp_wav, &wav_bytes).await?;
 
-            let sidecar = self.model_dir.join("sherpa-onnx-offline.exe");
-            let text = if sidecar.exists() {
-                let output = tokio::process::Command::new(&sidecar)
+            let text = if let Some(sidecar) = self.runner.as_ref() {
+                let output = runner_command(sidecar)
                     .arg(format!("--tokens={}", self.model_dir.join("tokens.txt").display()))
                     .arg(format!("--encoder={}", self.model_dir.join("encoder.int8.onnx").display()))
                     .arg(format!("--decoder={}", self.model_dir.join("decoder.int8.onnx").display()))
@@ -164,8 +218,8 @@ impl TranscriptionEngine for ParakeetEngine {
             } else {
                 let _ = tokio::fs::remove_file(&tmp_wav).await;
                 return Err(anyhow!(
-                    "Parakeet model is downloaded, but the sherpa-onnx runtime is missing. Place sherpa-onnx-offline.exe (and its DLLs) in {}.",
-                    self.model_dir.display()
+                    "Speech runtime (sherpa-onnx) is missing. Reinstall BetterWispr, or place sherpa-onnx-offline.exe and its DLLs in {}.",
+                    self.model_dir.parent().unwrap_or(&self.model_dir).join("sherpa-onnx").display()
                 ));
             };
 
@@ -180,12 +234,18 @@ impl TranscriptionEngine for ParakeetEngine {
 
 /// Local Whisper Large v3 Turbo engine (whisper-rs / whisper.cpp with CUDA/Vulkan/DirectML).
 pub struct WhisperEngine {
+    pub id: String,
     pub model_path: PathBuf,
+    pub runner: Option<PathBuf>,
 }
 
 impl WhisperEngine {
-    pub fn new(model_path: PathBuf) -> Self {
-        Self { model_path }
+    pub fn new(id: &str, model_path: PathBuf, runner: Option<PathBuf>) -> Self {
+        Self {
+            id: id.to_string(),
+            model_path,
+            runner,
+        }
     }
 
     pub fn is_ready(&self) -> bool {
@@ -195,7 +255,7 @@ impl WhisperEngine {
 
 impl TranscriptionEngine for WhisperEngine {
     fn id(&self) -> &str {
-        "whisper-large-v3-turbo"
+        &self.id
     }
 
     fn transcribe<'a>(
@@ -215,7 +275,7 @@ impl TranscriptionEngine for WhisperEngine {
 
             if !self.is_ready() {
                 return Err(anyhow!(
-                    "Whisper Large v3 Turbo weights are not downloaded yet. Open Dashboard -> Models to download them locally."
+                    "Whisper weights are not downloaded yet. Open Dashboard -> Models to download them locally."
                 ));
             }
 
@@ -226,14 +286,8 @@ impl TranscriptionEngine for WhisperEngine {
             ));
             tokio::fs::write(&tmp_wav, &wav_bytes).await?;
 
-            let sidecar = self
-                .model_path
-                .parent()
-                .unwrap_or_else(|| Path::new("."))
-                .join("whisper-cli.exe");
-
-            let text = if sidecar.exists() {
-                let output = tokio::process::Command::new(&sidecar)
+            let text = if let Some(sidecar) = self.runner.as_ref() {
+                let output = runner_command(sidecar)
                     .args(["-m", &self.model_path.to_string_lossy(), "-l", language, "-nt", "-np", "-f"])
                     .arg(&tmp_wav)
                     .output()
@@ -249,8 +303,8 @@ impl TranscriptionEngine for WhisperEngine {
             } else {
                 let _ = tokio::fs::remove_file(&tmp_wav).await;
                 return Err(anyhow!(
-                    "Whisper model is downloaded, but the whisper.cpp runtime is missing. Place whisper-cli.exe (and its DLLs) in {}.",
-                    self.model_path.parent().unwrap_or_else(|| Path::new(".")).display()
+                    "Speech runtime (whisper.cpp) is missing. Reinstall BetterWispr, or place whisper-cli.exe and its DLLs in {}.",
+                    self.model_path.parent().unwrap_or_else(|| Path::new(".")).join("whisper").display()
                 ));
             };
 
@@ -385,6 +439,7 @@ pub fn list_model_catalog(models_dir: &Path) -> Vec<ModelDescriptor> {
             download_url: format!("{PARAKEET_V3_BASE}/encoder.int8.onnx"),
             file_name: "parakeet-tdt-v3/encoder.int8.onnx".into(),
             installed: false,
+            runtime_ready: false,
         },
         ModelDescriptor {
             id: "whisper-large-v3-turbo".into(),
@@ -399,6 +454,7 @@ pub fn list_model_catalog(models_dir: &Path) -> Vec<ModelDescriptor> {
             download_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin".into(),
             file_name: "whisper-large-v3-turbo.bin".into(),
             installed: false,
+            runtime_ready: false,
         },
         ModelDescriptor {
             id: "whisper-small-en".into(),
@@ -413,6 +469,7 @@ pub fn list_model_catalog(models_dir: &Path) -> Vec<ModelDescriptor> {
             download_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en-q5_1.bin".into(),
             file_name: "whisper-small-en.bin".into(),
             installed: false,
+            runtime_ready: false,
         },
     ];
 
@@ -423,6 +480,15 @@ pub fn list_model_catalog(models_dir: &Path) -> Vec<ModelDescriptor> {
     }
 
     catalog
+}
+
+/// Runtime an engine/model needs.
+pub fn runtime_kind_for(model_id: &str) -> RuntimeKind {
+    if model_id == "parakeet-tdt-v3" {
+        RuntimeKind::Sherpa
+    } else {
+        RuntimeKind::Whisper
+    }
 }
 
 const PARAKEET_V3_BASE: &str =
@@ -571,6 +637,27 @@ mod tests {
         std::fs::write(dir.join("parakeet-tdt-v3/encoder.int8.onnx"), b"x").unwrap();
         assert!(!list_model_catalog(&dir).iter().find(|m| m.id == "parakeet-tdt-v3").unwrap().installed);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn finds_bundled_runtime_before_models_folder() {
+        let root = std::env::temp_dir().join(format!("bw-rt-{}", uuid::Uuid::new_v4()));
+        let bundled = root.join("runtimes");
+        let models = root.join("models");
+        std::fs::create_dir_all(bundled.join("whisper")).unwrap();
+        std::fs::create_dir_all(models.join("whisper")).unwrap();
+        assert_eq!(find_runtime(RuntimeKind::Whisper, Some(&bundled), &models), None);
+        std::fs::write(models.join("whisper/whisper-cli.exe"), b"x").unwrap();
+        assert_eq!(
+            find_runtime(RuntimeKind::Whisper, Some(&bundled), &models),
+            Some(models.join("whisper/whisper-cli.exe"))
+        );
+        std::fs::write(bundled.join("whisper/whisper-cli.exe"), b"x").unwrap();
+        assert_eq!(
+            find_runtime(RuntimeKind::Whisper, Some(&bundled), &models),
+            Some(bundled.join("whisper/whisper-cli.exe"))
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
