@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Download, Github, Terminal } from "lucide-react";
+import { Check, Download, Github } from "lucide-react";
 import {
   DIRECT_EXE_URL,
   DownloadModal,
@@ -10,15 +10,13 @@ import {
   triggerDirectDownload,
 } from "@/components/DownloadModal";
 import { HeroCapsuleSimulator } from "@/components/HeroCapsuleSimulator";
+import { IndicatorStyles } from "@/components/IndicatorStyles";
 import { SpeedRace } from "@/components/SpeedRace";
 import { BentoFeatures } from "@/components/BentoFeatures";
 import { HistoryInsightsDemo } from "@/components/HistoryInsightsDemo";
 import { SetupAndFaq } from "@/components/SetupAndFaq";
 
-const WINGET_CMD = "winget install BetterWispr";
-
 export default function HomePage() {
-  const [copiedWinget, setCopiedWinget] = useState(false);
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
 
   function handleDownloadClick() {
@@ -26,21 +24,11 @@ export default function HomePage() {
     setDownloadModalOpen(true);
   }
 
-  async function copyWinget() {
-    try {
-      await navigator.clipboard.writeText(WINGET_CMD);
-    } catch {
-      // Clipboard API unavailable
-    }
-    setCopiedWinget(true);
-    window.setTimeout(() => setCopiedWinget(false), 1800);
-  }
-
   return (
     <div className="min-h-screen bg-[#09090B] text-[#F5F6FA]">
       {/* Translucent Dark Header */}
       <header className="sticky top-0 z-40 bg-[#09090B]/80 backdrop-blur-md border-b border-white/[0.08]">
-        <div className="max-w-[1040px] mx-auto px-6 h-15 flex items-center justify-between gap-4">
+        <div className="max-w-[1040px] mx-auto px-6 h-14 flex items-center justify-between gap-4">
           <a href="#" className="flex items-center gap-2.5">
             <div className="h-7 w-7 rounded-lg bg-[#F5F6FA] flex items-center justify-center relative">
               <div className="flex items-center gap-[2px]">
@@ -61,6 +49,9 @@ export default function HomePage() {
           <nav className="hidden md:flex items-center gap-6 text-[13.5px] text-[#969BB0]">
             <a href="#demo" className="hover:text-[#F5F6FA] transition-colors">
               Demo
+            </a>
+            <a href="#notch" className="hover:text-[#F5F6FA] transition-colors">
+              Notch
             </a>
             <a href="#speed" className="hover:text-[#F5F6FA] transition-colors">
               Speed
@@ -122,10 +113,10 @@ export default function HomePage() {
           />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#09090B] to-transparent" />
 
-          <div className="max-w-[1040px] mx-auto px-6 relative z-10 py-20 sm:py-28 lg:py-32 text-center">
+          <div className="max-w-[1040px] mx-auto px-6 relative z-10 pt-16 sm:pt-24 pb-24 sm:pb-32 text-center">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#111218]/90 backdrop-blur-md border border-white/10 font-mono-code text-[11px] uppercase tracking-wider text-[#969BB0] mb-6">
               <span className="h-2 w-2 rounded-full bg-[#10B981]" />
-              Open source dictation for Windows
+              Free &amp; open source · Windows 10 / 11
             </div>
 
             <h1
@@ -143,7 +134,8 @@ export default function HomePage() {
                 Alt + Space
               </kbd>{" "}
               in any app and just talk. BetterWispr drops the ums and false starts, spells names
-              your way, and writes in the style you set for each app. Speech stays on your PC.
+              your way, and pastes text styled for the app you&apos;re in. Your voice never leaves
+              your PC.
             </p>
 
             {/* Primary Download & Winget CTAs */}
@@ -157,33 +149,26 @@ export default function HomePage() {
                 Download for Windows (.exe)
               </button>
 
-              <button
-                type="button"
-                onClick={copyWinget}
-                className="inline-flex items-center justify-between gap-3 h-11 px-4 rounded-xl bg-[#111218]/90 backdrop-blur-md border border-white/15 hover:border-white/35 whitespace-nowrap shrink-0 transition-colors cursor-pointer w-full sm:w-auto"
-                aria-label="Copy winget install command"
+              <a
+                href={REPO_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-[#111218]/90 backdrop-blur-md border border-white/15 text-[#F5F6FA] text-[14px] font-medium whitespace-nowrap hover:border-white/35 transition-colors w-full sm:w-auto"
               >
-                <span className="inline-flex items-center gap-2 font-mono-code text-[12.5px] text-[#F5F6FA] whitespace-nowrap">
-                  <Terminal className="h-3.5 w-3.5 text-[#969BB0] shrink-0" />
-                  {WINGET_CMD}
-                </span>
-                {copiedWinget ? (
-                  <Check className="h-3.5 w-3.5 text-[#10B981] shrink-0" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5 text-[#969BB0] shrink-0" />
-                )}
-              </button>
+                <Github className="h-4 w-4 shrink-0" />
+                View source on GitHub
+              </a>
             </div>
 
             <p className="mt-4 font-mono-code text-[11.5px] text-[#969BB0]">
-              Free · Apache 2.0 · Windows 10 / 11 (x64) · Tauri v2 + Rust
+              v0.1.0 · 4.8 MB installer · Apache 2.0 · x64
             </p>
 
             <ul
               className="mt-7 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[13px] text-[#D4D7E5]"
               aria-label="Product essentials"
             >
-              {["No account", "Local speech models", "Meeting notes built in"].map((text) => (
+              {["No account", "Works offline", "Notch or capsule indicator"].map((text) => (
                 <li key={text} className="flex items-center gap-2">
                   <Check className="h-3.5 w-3.5 text-[#10B981]" />
                   {text}
@@ -193,9 +178,10 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Interactive Capsule Simulator framed in dotted halftone artwork */}
+        {/* Interactive product demo: mock desktop with Notch / Capsule indicator */}
         <HeroCapsuleSimulator />
 
+        <IndicatorStyles />
         <SpeedRace />
         <BentoFeatures />
         <HistoryInsightsDemo />

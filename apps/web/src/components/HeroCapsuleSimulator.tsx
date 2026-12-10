@@ -55,12 +55,7 @@ const SCENARIOS: DemoScenario[] = [
     appName: "WhatsApp",
     appExe: "whatsapp.exe",
     style: "Very Casual",
-    spokenChunks: [
-      "um grabbing coffee",
-      "in five minutes",
-      "uh want anything",
-      "question mark",
-    ],
+    spokenChunks: ["um grabbing coffee", "in five minutes", "uh want anything", "question mark"],
     cleaned: "grabbing coffee in five minutes, want anything?",
     removedFillers: 2,
     wpm: 156,
@@ -68,17 +63,134 @@ const SCENARIOS: DemoScenario[] = [
 ];
 
 type SimPhase = "idle" | "listening" | "transcribing" | "pasted";
+export type IndicatorStyle = "notch" | "capsule";
+
+const EASE = [0.32, 0.72, 0, 1] as const;
+
+function useWaveBars(active: boolean) {
+  const [bars, setBars] = useState<number[]>(Array(12).fill(0.18));
+  useEffect(() => {
+    if (!active) {
+      setBars(Array(12).fill(0.16));
+      return;
+    }
+    const id = window.setInterval(() => {
+      setBars((prev) =>
+        prev.map((_, i) => {
+          const centerBias = 1 - (Math.abs(i - 5.5) / 7.5) * 0.3;
+          return Math.max(0.14, Math.min(1, (0.2 + Math.random() * 0.8) * centerBias));
+        }),
+      );
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [active]);
+  return bars;
+}
+
+function Bars({ bars, max = 18 }: { bars: number[]; max?: number }) {
+  return (
+    <div className="flex items-center justify-center gap-[3px]">
+      {bars.map((level, idx) => (
+        <span
+          key={idx}
+          className="w-[3px] rounded-full bg-white transition-[height] duration-75"
+          style={{ height: `${Math.max(4, Math.round(level * max))}px`, opacity: 0.35 + level * 0.65 }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function LiveDot() {
+  return (
+    <span className="relative flex h-2 w-2 shrink-0">
+      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#10B981] opacity-60" />
+      <span className="relative inline-flex rounded-full h-2 w-2 bg-[#10B981]" />
+    </span>
+  );
+}
+
+/** The indicator itself, shared by the notch and capsule renderings. */
+function IndicatorContent({
+  phase,
+  bars,
+  elapsed,
+  appName,
+  compact,
+}: {
+  phase: SimPhase;
+  bars: number[];
+  elapsed: number;
+  appName: string;
+  compact?: boolean;
+}) {
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={phase}
+        initial={{ opacity: 0, filter: "blur(4px)" }}
+        animate={{ opacity: 1, filter: "blur(0px)" }}
+        exit={{ opacity: 0, filter: "blur(4px)" }}
+        transition={{ duration: 0.18 }}
+        className="flex items-center justify-between gap-3 w-full"
+      >
+        {phase === "listening" && (
+          <>
+            <span className="flex items-center gap-2 shrink-0">
+              <LiveDot />
+              {!compact && <span className="text-[11px] text-white/55">{appName}</span>}
+            </span>
+            <Bars bars={bars} />
+            <span className="font-mono-code text-[11px] text-white/55 tabular-nums shrink-0">
+              {elapsed.toFixed(1)}s
+            </span>
+          </>
+        )}
+        {phase === "transcribing" && (
+          <span className="flex items-center justify-center gap-2 w-full text-[12px] font-medium text-white">
+            <span className="h-3 w-3 rounded-full border-[1.75px] border-white/20 border-t-white animate-spin" />
+            Cleaning up…
+          </span>
+        )}
+        {phase === "pasted" && (
+          <span className="flex items-center justify-center gap-2 w-full text-[12px] font-medium text-white">
+            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#10B981] text-black">
+              <Check className="h-3 w-3 stroke-[3]" />
+            </span>
+            Pasted into {appName}
+          </span>
+        )}
+        {phase === "idle" && (
+          <span className="flex items-center justify-between w-full">
+            <span className="flex items-center gap-2 text-[11.5px] text-white/65">
+              <Mic className="h-3 w-3 text-[#10B981]" />
+              Hold to dictate
+            </span>
+            <span className="font-mono-code text-[10.5px] px-1.5 py-0.5 rounded bg-white/10 text-white">
+              Alt + Space
+            </span>
+          </span>
+        )}
+      </motion.div>
+    </AnimatePresence>
+  );
+}
+
+const NOTCH_W: Record<SimPhase, number> = { idle: 236, listening: 330, transcribing: 220, pasted: 250 };
+const NOTCH_H: Record<SimPhase, number> = { idle: 34, listening: 42, transcribing: 36, pasted: 36 };
 
 export function HeroCapsuleSimulator() {
   const [scenarioIdx, setScenarioIdx] = useState(0);
+  const [indicator, setIndicator] = useState<IndicatorStyle>("notch");
   const [phase, setPhase] = useState<SimPhase>("idle");
   const [chunkIndex, setChunkIndex] = useState(0);
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [bars, setBars] = useState<number[]>(Array(12).fill(0.18));
+  const [userInteracted, setUserInteracted] = useState(false);
 
   const phaseRef = useRef<SimPhase>("idle");
   const holdActiveRef = useRef(false);
   const scenario = SCENARIOS[scenarioIdx];
+  const bars = useWaveBars(phase === "listening");
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -96,26 +208,23 @@ export function HeroCapsuleSimulator() {
     if (!holdActiveRef.current) return;
     holdActiveRef.current = false;
     setPhase("transcribing");
-    window.setTimeout(() => {
-      setPhase("pasted");
-    }, 520);
+    window.setTimeout(() => setPhase("pasted"), 560);
   }, []);
 
+  // Keyboard: Alt + Space (works in most browsers; on Windows the browser may grab Alt+Space,
+  // so the on-screen pill is always available too).
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.altKey && e.code === "Space") {
         e.preventDefault();
-        if (!e.repeat) {
-          startHolding();
-        }
+        setUserInteracted(true);
+        if (!e.repeat) startHolding();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === "Space" || e.key === "Alt") {
-        if (holdActiveRef.current) {
-          e.preventDefault();
-          stopHolding();
-        }
+      if ((e.code === "Space" || e.key === "Alt") && holdActiveRef.current) {
+        e.preventDefault();
+        stopHolding();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -126,248 +235,260 @@ export function HeroCapsuleSimulator() {
     };
   }, [startHolding, stopHolding]);
 
+  // Auto-play a demo loop until the visitor interacts, so the first screen shows the product working.
   useEffect(() => {
-    if (phase !== "listening") {
-      setBars(Array(12).fill(0.16));
-      return;
-    }
-
-    const waveTimer = window.setInterval(() => {
-      setBars((prev) =>
-        prev.map((_, i) => {
-          const centerBias = 1 - (Math.abs(i - 5.5) / 7.5) * 0.3;
-          const level = (0.2 + Math.random() * 0.8) * centerBias;
-          return Math.max(0.14, Math.min(1, level));
-        }),
+    if (userInteracted) return;
+    const timers: number[] = [];
+    const run = () => {
+      timers.push(window.setTimeout(() => startHolding(), 900));
+      timers.push(window.setTimeout(() => stopHolding(), 900 + 3000));
+      timers.push(
+        window.setTimeout(() => {
+          setPhase("idle");
+          setChunkIndex(0);
+          setScenarioIdx((i) => (i + 1) % SCENARIOS.length);
+        }, 900 + 3000 + 2600),
       );
-      setElapsedSec((s) => Number((s + 0.1).toFixed(1)));
-    }, 100);
-
-    const chunkTimer = window.setInterval(() => {
-      setChunkIndex((idx) => Math.min(scenario.spokenChunks.length, idx + 1));
-    }, 520);
-
+    };
+    run();
+    const loop = window.setInterval(run, 900 + 3000 + 2700);
     return () => {
-      window.clearInterval(waveTimer);
-      window.clearInterval(chunkTimer);
+      timers.forEach((t) => window.clearTimeout(t));
+      window.clearInterval(loop);
+    };
+  }, [userInteracted, startHolding, stopHolding]);
+
+  useEffect(() => {
+    if (phase !== "listening") return;
+    const tick = window.setInterval(() => setElapsedSec((s) => Number((s + 0.1).toFixed(1))), 100);
+    const chunk = window.setInterval(
+      () => setChunkIndex((idx) => Math.min(scenario.spokenChunks.length, idx + 1)),
+      560,
+    );
+    return () => {
+      window.clearInterval(tick);
+      window.clearInterval(chunk);
     };
   }, [phase, scenario.spokenChunks.length]);
 
+  const takeOver = () => {
+    if (!userInteracted) {
+      setUserInteracted(true);
+      holdActiveRef.current = false;
+      setPhase("idle");
+      setChunkIndex(0);
+    }
+  };
+
   const partialTranscript = scenario.spokenChunks.slice(0, chunkIndex).join(" ");
 
+  const holdHandlers = {
+    onMouseDown: () => {
+      takeOver();
+      startHolding();
+    },
+    onMouseUp: stopHolding,
+    onMouseLeave: () => {
+      if (holdActiveRef.current) stopHolding();
+    },
+    onTouchStart: (e: React.TouchEvent) => {
+      e.preventDefault();
+      takeOver();
+      startHolding();
+    },
+    onTouchEnd: (e: React.TouchEvent) => {
+      e.preventDefault();
+      stopHolding();
+    },
+  };
+
   return (
-    <section id="demo" className="py-16 md:py-24">
-      <div className="max-w-[1040px] mx-auto px-6">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
-          <div>
-            <p className="font-mono-code text-[11.5px] uppercase tracking-wider text-[#969BB0] mb-2">
-              Live Interactive Simulator
-            </p>
-            <h2 className="font-display text-[36px] md:text-[46px] leading-[1.06] text-[#F5F6FA]">
-              Try the capsule right in your browser.
-            </h2>
+    <section id="demo" className="relative z-10 -mt-10 sm:-mt-16 pb-16 md:pb-24">
+      <div className="max-w-[1040px] mx-auto px-4 sm:px-6">
+        {/* Controls */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-4">
+          <div
+            role="radiogroup"
+            aria-label="Indicator style"
+            className="inline-flex items-center p-1 rounded-full bg-[#111218]/90 backdrop-blur border border-white/10"
+          >
+            {(["notch", "capsule"] as const).map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                role="radio"
+                aria-checked={indicator === opt}
+                onClick={() => setIndicator(opt)}
+                className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-medium transition-colors cursor-pointer ${
+                  indicator === opt ? "bg-[#F5F6FA] text-[#09090B]" : "text-[#969BB0] hover:text-[#F5F6FA]"
+                }`}
+              >
+                {opt === "notch" ? "Notch" : "Capsule"}
+              </button>
+            ))}
           </div>
-          <p className="text-[13.5px] text-[#969BB0] max-w-[360px]">
-            Hold{" "}
-            <kbd className="font-mono-code text-[12px] px-1.5 py-0.5 rounded bg-[#171923] border border-white/10 text-[#F5F6FA]">
-              Alt + Space
-            </kbd>{" "}
-            on your keyboard or press and hold the floating pill below.
+          <p className="text-[12.5px] text-[#969BB0] text-center">
+            Press and hold the indicator
+            <span className="hidden sm:inline">
+              {" "}
+              or{" "}
+              <kbd className="font-mono-code text-[11.5px] px-1.5 py-0.5 rounded bg-[#171923] border border-white/10 text-[#F5F6FA]">
+                Alt + Space
+              </kbd>
+            </span>{" "}
+            to try it.
           </p>
         </div>
 
-        {/* Dotted Greek-key halftone artwork framing the live Windows desktop simulator */}
-        <div className="relative rounded-3xl overflow-hidden bg-[#0D0E14] border border-white/[0.08] p-6 sm:p-10 md:p-14">
-          <img
-            src="/assets/halftone-frame.jpg"
-            alt=""
-            aria-hidden="true"
-            className="halftone-dark pointer-events-none select-none absolute inset-0 h-full w-full object-fill opacity-55"
-          />
+        {/* Mock Windows desktop */}
+        <div className="relative rounded-[22px] p-[1px] bg-gradient-to-b from-white/20 via-white/[0.06] to-white/[0.02] shadow-[0_40px_120px_-20px_rgba(79,124,255,0.25),0_24px_64px_rgba(0,0,0,0.6)]">
+          <div className="relative rounded-[21px] overflow-hidden bg-[#0B0C12]">
+            {/* Wallpaper */}
+            <div
+              aria-hidden
+              className="absolute inset-0"
+              style={{
+                background:
+                  "radial-gradient(120% 80% at 20% 0%, rgba(79,124,255,0.28) 0%, rgba(11,12,18,0) 55%), radial-gradient(90% 70% at 100% 100%, rgba(16,185,129,0.14) 0%, rgba(11,12,18,0) 60%)",
+              }}
+            />
 
-          <div className="relative z-10 max-w-[760px] mx-auto bg-[#111218]/95 backdrop-blur-md border border-white/[0.1] rounded-2xl overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.65)]">
-            {/* Simulated Windows App Title Bar */}
-            <div className="px-5 py-3 bg-[#161822] border-b border-white/[0.08] flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-1.5">
-                {SCENARIOS.map((sc, idx) => (
-                  <button
-                    key={sc.id}
-                    type="button"
-                    onClick={() => {
-                      setScenarioIdx(idx);
-                      setPhase("idle");
-                      setChunkIndex(0);
-                      setElapsedSec(0);
-                    }}
-                    className={`px-3 py-1 rounded-md text-[12px] font-medium border transition-colors cursor-pointer ${
-                      idx === scenarioIdx
-                        ? "bg-[#F5F6FA] border-[#F5F6FA] text-[#09090B]"
-                        : "bg-transparent border-transparent text-[#969BB0] hover:text-[#F5F6FA]"
-                    }`}
-                  >
-                    {sc.appName}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-2 font-mono-code text-[11px] text-[#969BB0]">
-                <span>{scenario.appExe}</span>
-                <span className="text-white/20">/</span>
-                <span className="text-[#F5F6FA]">{scenario.style}</span>
-              </div>
-            </div>
-
-            {/* Simulated Target Editor Canvas */}
-            <div className="p-6 md:p-8 min-h-[224px] flex flex-col justify-between bg-[#111218]">
-              <div className="space-y-3 text-left">
-                <div className="flex items-center justify-between text-[12px] text-[#969BB0]">
-                  <span>
-                    {phase === "listening"
-                      ? "Capturing via WASAPI (16kHz mono PCM)..."
-                      : phase === "transcribing"
-                        ? "Running Light cleanup + Win32 style rules..."
-                        : phase === "pasted"
-                          ? `Pasted via Ctrl + V (${scenario.wpm} wpm, ${scenario.removedFillers} fillers removed)`
-                          : "Raw speech preview. Hold Alt + Space or press the capsule to dictate."}
-                  </span>
-                  {phase === "pasted" && (
-                    <span className="inline-flex items-center gap-1 font-mono-code text-[11px] text-[#10B981]">
-                      <Check className="h-3 w-3" />
-                      Clean
-                    </span>
+            <div className="relative h-[430px] sm:h-[440px] flex flex-col">
+              {/* Notch indicator, hanging from the top edge */}
+              <div className="relative flex justify-center h-[48px] shrink-0">
+                <AnimatePresence>
+                  {indicator === "notch" && (
+                    <motion.button
+                      type="button"
+                      {...holdHandlers}
+                      aria-label="Hold to simulate dictation"
+                      initial={{ y: -50 }}
+                      animate={{ y: 0, width: NOTCH_W[phase], height: NOTCH_H[phase] }}
+                      exit={{ y: -50 }}
+                      transition={{ duration: 0.45, ease: EASE }}
+                      className="notch relative bg-black text-white px-4 flex items-center cursor-pointer select-none shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
+                    >
+                      <span aria-hidden className="notch-ear notch-ear-left" />
+                      <span aria-hidden className="notch-ear notch-ear-right" />
+                      <IndicatorContent
+                        phase={phase}
+                        bars={bars}
+                        elapsed={elapsedSec}
+                        appName={scenario.appName}
+                      />
+                    </motion.button>
                   )}
-                </div>
+                </AnimatePresence>
+              </div>
 
-                <div className="min-h-[88px] p-4 rounded-xl bg-[#09090B] border border-white/[0.08] text-[15px] leading-relaxed text-[#F5F6FA]">
-                  <AnimatePresence mode="wait">
-                    {phase === "idle" && (
-                      <motion.span
-                        key="idle"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="text-[#6E738A]"
-                      >
-                        &ldquo;{scenario.spokenChunks.join(" ")}&rdquo;
-                      </motion.span>
-                    )}
+              {/* App window */}
+              <div className="flex-1 px-4 sm:px-10 pb-4">
+                <div className="h-full max-w-[720px] mx-auto rounded-xl bg-[#111218]/95 border border-white/[0.09] overflow-hidden flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
+                  <div className="px-4 py-2.5 bg-[#161822] border-b border-white/[0.07] flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-1">
+                      {SCENARIOS.map((sc, idx) => (
+                        <button
+                          key={sc.id}
+                          type="button"
+                          onClick={() => {
+                            setUserInteracted(true);
+                            holdActiveRef.current = false;
+                            setScenarioIdx(idx);
+                            setPhase("idle");
+                            setChunkIndex(0);
+                            setElapsedSec(0);
+                          }}
+                          className={`px-2.5 py-1 rounded-md text-[12px] font-medium transition-colors cursor-pointer ${
+                            idx === scenarioIdx
+                              ? "bg-white/10 text-[#F5F6FA]"
+                              : "text-[#969BB0] hover:text-[#F5F6FA]"
+                          }`}
+                        >
+                          {sc.appName}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="hidden sm:flex items-center gap-2 font-mono-code text-[11px] text-[#969BB0]">
+                      <span>{scenario.appExe}</span>
+                      <span className="text-white/20">/</span>
+                      <span className="text-[#F5F6FA]">{scenario.style}</span>
+                    </div>
+                  </div>
 
-                    {phase === "listening" && (
-                      <motion.span
-                        key="listening"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="text-[#969BB0]"
-                      >
-                        {partialTranscript}
-                        <span className="inline-block w-1.5 h-4 bg-[#10B981] ml-1 align-middle animate-pulse" />
-                      </motion.span>
-                    )}
+                  <div className="flex-1 p-5 sm:p-7 flex flex-col gap-3 text-left">
+                    <div className="flex items-center justify-between text-[12px] text-[#969BB0] min-h-[18px]">
+                      <span>
+                        {phase === "listening"
+                          ? "Listening on-device…"
+                          : phase === "transcribing"
+                            ? `Removing fillers, applying ${scenario.style} style…`
+                            : phase === "pasted"
+                              ? `${scenario.wpm} wpm · ${scenario.removedFillers} fillers removed`
+                              : "What you say"}
+                      </span>
+                      {phase === "pasted" && (
+                        <span className="inline-flex items-center gap-1 font-mono-code text-[11px] text-[#10B981]">
+                          <Check className="h-3 w-3" />
+                          Clean
+                        </span>
+                      )}
+                    </div>
 
-                    {phase === "transcribing" && (
-                      <motion.span
-                        key="transcribing"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 0.6 }}
-                        exit={{ opacity: 0 }}
-                        className="text-[#969BB0]"
-                      >
-                        {scenario.spokenChunks.join(" ")}
-                      </motion.span>
-                    )}
-
-                    {phase === "pasted" && (
-                      <motion.span
-                        key="pasted"
-                        initial={{ opacity: 0, y: 4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0 }}
-                        className="text-[#F5F6FA] whitespace-pre-wrap font-medium"
-                      >
-                        {scenario.cleaned}
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
+                    <div className="flex-1 min-h-[96px] p-4 rounded-lg bg-[#09090B] border border-white/[0.07] text-[15px] sm:text-[16px] leading-relaxed text-[#F5F6FA]">
+                      <AnimatePresence mode="wait">
+                        {phase === "idle" && (
+                          <motion.span key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-[#6E738A]">
+                            &ldquo;{scenario.spokenChunks.join(" ")}&rdquo;
+                          </motion.span>
+                        )}
+                        {phase === "listening" && (
+                          <motion.span key="listening" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-[#969BB0]">
+                            {partialTranscript}
+                            <span className="inline-block w-1.5 h-4 bg-[#10B981] ml-1 align-middle animate-pulse" />
+                          </motion.span>
+                        )}
+                        {phase === "transcribing" && (
+                          <motion.span key="transcribing" initial={{ opacity: 0 }} animate={{ opacity: 0.5 }} exit={{ opacity: 0 }} className="text-[#969BB0] line-through decoration-white/20">
+                            {scenario.spokenChunks.join(" ")}
+                          </motion.span>
+                        )}
+                        {phase === "pasted" && (
+                          <motion.span key="pasted" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="whitespace-pre-wrap font-medium">
+                            {scenario.cleaned}
+                          </motion.span>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Interactive 260x56 Floating Capsule */}
-              <div className="mt-7 flex flex-col items-center gap-2.5">
-                <button
-                  type="button"
-                  onMouseDown={startHolding}
-                  onMouseUp={stopHolding}
-                  onMouseLeave={() => {
-                    if (holdActiveRef.current) stopHolding();
-                  }}
-                  onTouchStart={(e) => {
-                    e.preventDefault();
-                    startHolding();
-                  }}
-                  onTouchEnd={(e) => {
-                    e.preventDefault();
-                    stopHolding();
-                  }}
-                  className={`w-[260px] h-[56px] rounded-full bg-[#161822] border transition-all select-none px-4 flex items-center justify-between gap-3 cursor-pointer ${
-                    phase === "listening"
-                      ? "border-[#10B981] shadow-[0_0_28px_rgba(16,185,129,0.22)] scale-[1.02]"
-                      : "border-white/[0.14] shadow-[0_10px_28px_rgba(0,0,0,0.45)] hover:border-white/30"
-                  }`}
-                  aria-label="Hold to simulate BetterWispr voice dictation"
-                >
-                  {phase === "listening" ? (
-                    <>
-                      <span className="relative flex h-2.5 w-2.5 shrink-0">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#10B981] opacity-60" />
-                        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#10B981]" />
-                      </span>
-                      <div className="flex items-center justify-center gap-[3px] h-6 flex-1">
-                        {bars.map((level, idx) => (
-                          <span
-                            key={idx}
-                            className="w-[3px] rounded-full bg-[#F5F6FA] transition-[height] duration-75"
-                            style={{
-                              height: `${Math.max(4, Math.round(level * 22))}px`,
-                              opacity: 0.35 + level * 0.65,
-                            }}
-                          />
-                        ))}
-                      </div>
-                      <span className="font-mono-code text-[11px] text-[#969BB0] tabular-nums">
-                        {elapsedSec.toFixed(1)}s
-                      </span>
-                    </>
-                  ) : phase === "transcribing" ? (
-                    <div className="flex items-center justify-center gap-2.5 w-full">
-                      <span className="h-3.5 w-3.5 rounded-full border-[1.75px] border-white/15 border-t-[#F5F6FA] animate-spin" />
-                      <span className="text-[12.5px] font-medium text-[#F5F6FA]">Cleaning...</span>
-                    </div>
-                  ) : phase === "pasted" ? (
-                    <div className="flex items-center justify-between w-full">
-                      <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#10B981]">
-                        <Check className="h-3.5 w-3.5" />
-                        Pasted
-                      </span>
-                      <span className="font-mono-code text-[11px] text-[#969BB0]">Hold again</span>
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between w-full">
-                      <span className="inline-flex items-center gap-2 text-[12.5px] font-medium text-[#F5F6FA]">
-                        <Mic className="h-3.5 w-3.5 text-[#10B981]" />
-                        Hold to dictate
-                      </span>
-                      <span className="font-mono-code text-[11px] px-2 py-0.5 rounded bg-[#09090B] border border-white/10 text-[#F5F6FA]">
-                        Alt + Space
-                      </span>
-                    </div>
+              {/* Capsule indicator, floating above the taskbar */}
+              <div className="relative h-[64px] shrink-0 flex items-start justify-center">
+                <AnimatePresence>
+                  {indicator === "capsule" && (
+                    <motion.button
+                      type="button"
+                      {...holdHandlers}
+                      aria-label="Hold to simulate dictation"
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: 1, y: 0, scale: phase === "listening" ? 1.03 : 1 }}
+                      exit={{ opacity: 0, y: 16 }}
+                      transition={{ duration: 0.35, ease: EASE }}
+                      className={`w-[260px] h-[46px] rounded-full bg-[#141519]/95 backdrop-blur border px-4 flex items-center cursor-pointer select-none ${
+                        phase === "listening"
+                          ? "border-[#10B981]/70 shadow-[0_0_28px_rgba(16,185,129,0.25)]"
+                          : "border-white/15 shadow-[0_10px_28px_rgba(0,0,0,0.5)]"
+                      }`}
+                    >
+                      <IndicatorContent phase={phase} bars={bars} elapsed={elapsedSec} appName={scenario.appName} compact />
+                    </motion.button>
                   )}
-                </button>
-
-                <span className="font-mono-code text-[11px] text-[#969BB0]">
-                  260 x 56px frameless pill · never steals focus from active window
-                </span>
+                </AnimatePresence>
               </div>
+
+              {/* Taskbar */}
+              <div className="absolute bottom-0 inset-x-0 h-[14px] bg-white/[0.04] border-t border-white/[0.06]" />
             </div>
           </div>
         </div>

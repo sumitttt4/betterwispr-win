@@ -59,3 +59,37 @@ body {
 .animate-keypress {
   animation: keypressPulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
+
+/* Dynamic-Island-style notch: rounded bottom with concave "ears" melting into the top edge */
+.notch {
+  border-bottom-left-radius: 20px;
+  border-bottom-right-radius: 20px;
+}
+
+.notch-ear {
+  position: absolute;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+
+.notch-ear-left {
+  left: -12px;
+  background: radial-gradient(circle at 0 100%, transparent 11.5px, #000 12px);
+}
+
+.notch-ear-right {
+  right: -12px;
+  background: radial-gradient(circle at 100% 100%, transparent 11.5px, #000 12px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
