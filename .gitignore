@@ -37,3 +37,4 @@ Thumbs.db
 .vscode/
 .idea/
 apps/desktop/src-tauri/gen/
+*.tsbuildinfo
