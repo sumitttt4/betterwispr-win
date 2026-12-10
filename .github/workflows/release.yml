@@ -44,5 +44,5 @@ jobs:
           tagName: v__VERSION__
           releaseName: "BetterWispr for Windows v__VERSION__"
           releaseBody: "Offline-first local voice dictation for Windows. Download the NSIS `.exe` or `.msi` installer below."
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
