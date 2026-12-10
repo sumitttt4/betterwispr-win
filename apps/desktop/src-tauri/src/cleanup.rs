@@ -55,8 +55,7 @@ static RE_COLON: Lazy<Regex> =
 static RE_SEMICOLON: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?i)\s*\bsemicolon\b").unwrap());
 static RE_FILLERS: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"(?i)(?:^|[\s,])\b(?:um+|uh+|uhm+|er+|erm+|ah+|hmm+|you know)\b[,]?(?=\s|$|[.!?])")
-        .unwrap()
+    Regex::new(r"(?i)(^|\s)\b(?:um+|uh+|uhm+|er+|erm+|ah+|hmm+|you know)\b,?").unwrap()
 });
 static RE_MULTI_SPACE: Lazy<Regex> = Lazy::new(|| Regex::new(r"[ \t]{2,}").unwrap());
 static RE_SPACE_BEFORE_PUNCT: Lazy<Regex> =
@@ -146,7 +145,7 @@ pub fn light_cleanup(input: &str) -> String {
 
     // 3. Remove English vocal fillers (run twice for adjacent fillers like "um, uh")
     for _ in 0..2 {
-        text = RE_FILLERS.replace_all(&text, " ").to_string();
+        text = RE_FILLERS.replace_all(&text, "$1").to_string();
     }
 
     // 4. Deduplicate immediate stutter repeats ("the the", "we we") without regex backreferences
@@ -382,6 +381,7 @@ mod tests {
         let raw = "um so i i think we should ship this comma uh right after lunch question mark";
         let cleaned = light_cleanup(raw);
         assert_eq!(cleaned, "So I think we should ship this, right after lunch?");
+        assert_eq!(light_cleanup("um, uh, bring an umbrella"), "Bring an umbrella.");
     }
 
     #[test]
