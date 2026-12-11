@@ -310,7 +310,7 @@ export function HeroCapsuleSimulator() {
           <div
             role="radiogroup"
             aria-label="Indicator style"
-            className="inline-flex items-center p-1 rounded-full bg-[#111218]/90 backdrop-blur border border-white/10"
+            className="inline-flex items-center p-1 rounded-full bg-surface/90 backdrop-blur border border-fg/10"
           >
             {(["notch", "capsule"] as const).map((opt) => (
               <button
@@ -320,19 +320,19 @@ export function HeroCapsuleSimulator() {
                 aria-checked={indicator === opt}
                 onClick={() => setIndicator(opt)}
                 className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-medium transition-colors cursor-pointer ${
-                  indicator === opt ? "bg-[#F5F6FA] text-[#09090B]" : "text-[#969BB0] hover:text-[#F5F6FA]"
+                  indicator === opt ? "bg-fg text-canvas" : "text-muted hover:text-fg"
                 }`}
               >
                 {opt === "notch" ? "Notch" : "Capsule"}
               </button>
             ))}
           </div>
-          <p className="text-[12.5px] text-[#969BB0] text-center">
+          <p className="text-[12.5px] text-muted text-center">
             Press and hold the indicator
             <span className="hidden sm:inline">
               {" "}
               or{" "}
-              <kbd className="font-mono-code text-[11.5px] px-1.5 py-0.5 rounded bg-[#171923] border border-white/10 text-[#F5F6FA]">
+              <kbd className="font-mono-code text-[11.5px] px-1.5 py-0.5 rounded bg-surface-2 border border-fg/10 text-fg">
                 Alt + Space
               </kbd>
             </span>{" "}
@@ -341,8 +341,8 @@ export function HeroCapsuleSimulator() {
         </div>
 
         {/* Mock Windows desktop */}
-        <div className="relative rounded-[22px] p-[1px] bg-gradient-to-b from-white/20 via-white/[0.06] to-white/[0.02] shadow-[0_40px_120px_-30px_rgba(255,255,255,0.08),0_24px_64px_rgba(0,0,0,0.6)]">
-          <div className="relative rounded-[21px] overflow-hidden bg-[#0B0C12]">
+        <div className="relative rounded-[22px] p-[1px] bg-gradient-to-b from-fg/20 via-fg/[0.06] to-fg/[0.02] shadow-[0_40px_120px_-30px_rgba(255,255,255,0.08),0_24px_64px_rgba(0,0,0,0.6)]">
+          <div className="relative rounded-[21px] overflow-hidden bg-canvas-2">
             {/* Wallpaper */}
             <div
               aria-hidden
@@ -383,8 +383,8 @@ export function HeroCapsuleSimulator() {
 
               {/* App window */}
               <div className="flex-1 px-4 sm:px-10 pb-4">
-                <div className="h-full max-w-[720px] mx-auto rounded-xl bg-[#111218]/95 border border-white/[0.09] overflow-hidden flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
-                  <div className="px-4 py-2.5 bg-[#161822] border-b border-white/[0.07] flex items-center justify-between gap-3">
+                <div className="h-full max-w-[720px] mx-auto rounded-xl bg-surface/95 border border-fg/[0.09] overflow-hidden flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
+                  <div className="px-4 py-2.5 bg-surface-3 border-b border-fg/[0.07] flex items-center justify-between gap-3">
                     <div className="flex items-center gap-1">
                       {SCENARIOS.map((sc, idx) => (
                         <button
@@ -400,23 +400,23 @@ export function HeroCapsuleSimulator() {
                           }}
                           className={`px-2.5 py-1 rounded-md text-[12px] font-medium transition-colors cursor-pointer ${
                             idx === scenarioIdx
-                              ? "bg-white/10 text-[#F5F6FA]"
-                              : "text-[#969BB0] hover:text-[#F5F6FA]"
+                              ? "bg-fg/10 text-fg"
+                              : "text-muted hover:text-fg"
                           }`}
                         >
                           {sc.appName}
                         </button>
                       ))}
                     </div>
-                    <div className="hidden sm:flex items-center gap-2 font-mono-code text-[11px] text-[#969BB0]">
+                    <div className="hidden sm:flex items-center gap-2 font-mono-code text-[11px] text-muted">
                       <span>{scenario.appExe}</span>
-                      <span className="text-white/20">/</span>
-                      <span className="text-[#F5F6FA]">{scenario.style}</span>
+                      <span className="text-fg/20">/</span>
+                      <span className="text-fg">{scenario.style}</span>
                     </div>
                   </div>
 
                   <div className="flex-1 p-5 sm:p-7 flex flex-col gap-3 text-left">
-                    <div className="flex items-center justify-between text-[12px] text-[#969BB0] min-h-[18px]">
+                    <div className="flex items-center justify-between text-[12px] text-muted min-h-[18px]">
                       <span>
                         {phase === "listening"
                           ? "Listening on-device…"
@@ -427,28 +427,28 @@ export function HeroCapsuleSimulator() {
                               : "What you say"}
                       </span>
                       {phase === "pasted" && (
-                        <span className="inline-flex items-center gap-1 font-mono-code text-[11px] text-[#10B981]">
+                        <span className="inline-flex items-center gap-1 font-mono-code text-[11px] text-live">
                           <Check className="h-3 w-3" />
                           Clean
                         </span>
                       )}
                     </div>
 
-                    <div className="flex-1 min-h-[96px] p-4 rounded-lg bg-[#09090B] border border-white/[0.07] text-[15px] sm:text-[16px] leading-relaxed text-[#F5F6FA]">
+                    <div className="flex-1 min-h-[96px] p-4 rounded-lg bg-canvas border border-fg/[0.07] text-[15px] sm:text-[16px] leading-relaxed text-fg">
                       <AnimatePresence mode="wait">
                         {phase === "idle" && (
-                          <motion.span key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-[#6E738A]">
+                          <motion.span key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-faint">
                             &ldquo;{scenario.spokenChunks.join(" ")}&rdquo;
                           </motion.span>
                         )}
                         {phase === "listening" && (
-                          <motion.span key="listening" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-[#969BB0]">
+                          <motion.span key="listening" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-muted">
                             {partialTranscript}
-                            <span className="inline-block w-1.5 h-4 bg-[#10B981] ml-1 align-middle animate-pulse" />
+                            <span className="inline-block w-1.5 h-4 bg-live ml-1 align-middle animate-pulse" />
                           </motion.span>
                         )}
                         {phase === "transcribing" && (
-                          <motion.span key="transcribing" initial={{ opacity: 0 }} animate={{ opacity: 0.5 }} exit={{ opacity: 0 }} className="text-[#969BB0] line-through decoration-white/20">
+                          <motion.span key="transcribing" initial={{ opacity: 0 }} animate={{ opacity: 0.5 }} exit={{ opacity: 0 }} className="text-muted line-through decoration-white/20">
                             {scenario.spokenChunks.join(" ")}
                           </motion.span>
                         )}
@@ -475,9 +475,9 @@ export function HeroCapsuleSimulator() {
                       animate={{ opacity: 1, y: 0, scale: phase === "listening" ? 1.03 : 1 }}
                       exit={{ opacity: 0, y: 16 }}
                       transition={{ duration: 0.35, ease: EASE }}
-                      className={`w-[260px] h-[46px] rounded-full bg-[#141519]/95 backdrop-blur border px-4 flex items-center cursor-pointer select-none ${
+                      className={`w-[260px] h-[46px] rounded-full bg-[#161822]/95 backdrop-blur border px-4 flex items-center cursor-pointer select-none ${
                         phase === "listening"
-                          ? "border-[#10B981]/70 shadow-[0_0_28px_rgba(16,185,129,0.25)]"
+                          ? "border-live/70 shadow-[0_0_28px_rgba(16,185,129,0.25)]"
                           : "border-white/15 shadow-[0_10px_28px_rgba(0,0,0,0.5)]"
                       }`}
                     >
@@ -488,7 +488,7 @@ export function HeroCapsuleSimulator() {
               </div>
 
               {/* Taskbar */}
-              <div className="absolute bottom-0 inset-x-0 h-[14px] bg-white/[0.04] border-t border-white/[0.06]" />
+              <div className="absolute bottom-0 inset-x-0 h-[14px] bg-fg/[0.04] border-t border-fg/[0.06]" />
             </div>
           </div>
         </div>

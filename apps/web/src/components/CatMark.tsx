@@ -14,13 +14,14 @@ export function CatMark({
   className,
 }: {
   size?: number;
-  /** "dark" = white cat on a black tile, "light" = black cat on a light tile. */
-  tone?: "dark" | "light";
+  /** "dark" = white cat on a black tile, "light" = black cat on a light tile, "auto" = follows the site theme. */
+  tone?: "dark" | "light" | "auto";
   paused?: boolean;
   className?: string;
 }) {
-  const bg = tone === "dark" ? "#0B0B0C" : "#F5F5F4";
-  const fg = tone === "dark" ? "#FFFFFF" : "#0B0B0C";
+  // "auto" inverts against the page: a light tile on the dark site, a dark tile on the light site.
+  const bg = tone === "auto" ? "var(--site-fg)" : tone === "dark" ? "#0B0B0C" : "#F5F5F4";
+  const fg = tone === "auto" ? "var(--site-canvas)" : tone === "dark" ? "#FFFFFF" : "#0B0B0C";
   return (
     <svg
       viewBox="0 0 64 64"

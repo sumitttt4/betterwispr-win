@@ -23,7 +23,7 @@ function MiniWave({ animated }: { animated?: boolean }) {
 
 function ScreenMock({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative h-[220px] rounded-xl overflow-hidden border border-white/[0.08] bg-[#0B0C12]">
+    <div className="relative h-[220px] rounded-xl overflow-hidden border border-fg/[0.08] bg-canvas-2">
       <div
         aria-hidden
         className="absolute inset-0"
@@ -33,12 +33,12 @@ function ScreenMock({ children }: { children: React.ReactNode }) {
         }}
       />
       {/* faux app window */}
-      <div className="absolute left-[12%] right-[12%] top-[56px] bottom-[52px] rounded-lg bg-[#111218] border border-white/[0.07] p-4 space-y-2">
-        <div className="h-2 w-2/3 rounded bg-white/10" />
-        <div className="h-2 w-1/2 rounded bg-white/[0.07]" />
-        <div className="h-2 w-3/5 rounded bg-white/[0.07]" />
+      <div className="absolute left-[12%] right-[12%] top-[56px] bottom-[52px] rounded-lg bg-surface border border-fg/[0.07] p-4 space-y-2">
+        <div className="h-2 w-2/3 rounded bg-fg/10" />
+        <div className="h-2 w-1/2 rounded bg-fg/[0.07]" />
+        <div className="h-2 w-3/5 rounded bg-fg/[0.07]" />
       </div>
-      <div className="absolute bottom-0 inset-x-0 h-[12px] bg-white/[0.04] border-t border-white/[0.06]" />
+      <div className="absolute bottom-0 inset-x-0 h-[12px] bg-fg/[0.04] border-t border-fg/[0.06]" />
       {children}
     </div>
   );
@@ -46,18 +46,18 @@ function ScreenMock({ children }: { children: React.ReactNode }) {
 
 export function IndicatorStyles() {
   return (
-    <section id="notch" className="py-20 border-t border-white/[0.08]">
+    <section id="notch" className="py-20 border-t border-fg/[0.08]">
       <div className="max-w-[1040px] mx-auto px-6">
         <div className="grid gap-6 md:grid-cols-[1fr_1.2fr] md:items-end mb-10">
           <div>
-            <p className="font-mono-code text-[11.5px] uppercase tracking-wider text-[#969BB0] mb-2">
+            <p className="font-mono-code text-[11.5px] uppercase tracking-wider text-muted mb-2">
               New · Notch mode
             </p>
-            <h2 className="font-display text-[40px] md:text-[50px] leading-[1.06] text-[#F5F6FA]">
+            <h2 className="font-display text-[40px] md:text-[50px] leading-[1.06] text-fg">
               A notch for Windows.
             </h2>
           </div>
-          <p className="text-[15px] leading-relaxed text-[#969BB0] md:pb-2">
+          <p className="text-[15px] leading-relaxed text-muted md:pb-2">
             Pick how BetterWispr shows it&apos;s listening. The notch hangs from the top of your
             screen and grows while you talk. The capsule floats just above the taskbar. Neither one
             ever takes focus from the app you&apos;re typing in.
@@ -65,7 +65,7 @@ export function IndicatorStyles() {
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
-          <article className="rounded-2xl bg-[#111218] border border-white/[0.08] p-5">
+          <article className="rounded-2xl bg-surface border border-fg/[0.08] p-5">
             <ScreenMock>
               <div className="absolute top-0 left-1/2 -translate-x-1/2">
                 <motion.div
@@ -77,36 +77,36 @@ export function IndicatorStyles() {
                 >
                   <span aria-hidden className="notch-ear notch-ear-left" />
                   <span aria-hidden className="notch-ear notch-ear-right" />
-                  <span className="h-2 w-2 rounded-full bg-[#10B981] shrink-0" />
+                  <span className="h-2 w-2 rounded-full bg-live shrink-0" />
                   <MiniWave animated />
-                  <span className="font-mono-code text-[10px] text-white/50 shrink-0">2.4s</span>
+                  <span className="font-mono-code text-[10px] text-fg/50 shrink-0">2.4s</span>
                 </motion.div>
               </div>
             </ScreenMock>
             <div className="mt-5 flex items-start justify-between gap-4">
               <div>
-                <h3 className="text-[17px] font-semibold text-[#F5F6FA]">Notch</h3>
-                <p className="text-[13.5px] text-[#969BB0] mt-1">
+                <h3 className="text-[17px] font-semibold text-fg">Notch</h3>
+                <p className="text-[13.5px] text-muted mt-1">
                   Lives at the top edge, out of the way of your taskbar and docked windows.
                 </p>
               </div>
-              <span className="shrink-0 font-mono-code text-[10.5px] px-2 py-0.5 rounded bg-[#10B981]/10 border border-[#10B981]/25 text-[#10B981]">
+              <span className="shrink-0 font-mono-code text-[10.5px] px-2 py-0.5 rounded bg-live/10 border border-live/25 text-live">
                 New
               </span>
             </div>
           </article>
 
-          <article className="rounded-2xl bg-[#111218] border border-white/[0.08] p-5">
+          <article className="rounded-2xl bg-surface border border-fg/[0.08] p-5">
             <ScreenMock>
-              <div className="absolute bottom-[20px] left-1/2 -translate-x-1/2 w-[210px] h-[34px] rounded-full bg-[#141519] border border-white/15 px-3.5 flex items-center justify-between shadow-[0_10px_28px_rgba(0,0,0,0.5)]">
-                <span className="h-2 w-2 rounded-full bg-[#10B981] shrink-0" />
+              <div className="absolute bottom-[20px] left-1/2 -translate-x-1/2 w-[210px] h-[34px] rounded-full bg-[#161822] border border-white/15 px-3.5 flex items-center justify-between shadow-[0_10px_28px_rgba(0,0,0,0.5)]">
+                <span className="h-2 w-2 rounded-full bg-live shrink-0" />
                 <MiniWave animated />
-                <span className="font-mono-code text-[10px] text-white/50">2.4s</span>
+                <span className="font-mono-code text-[10px] text-fg/50">2.4s</span>
               </div>
             </ScreenMock>
             <div className="mt-5">
-              <h3 className="text-[17px] font-semibold text-[#F5F6FA]">Capsule</h3>
-              <p className="text-[13.5px] text-[#969BB0] mt-1">
+              <h3 className="text-[17px] font-semibold text-fg">Capsule</h3>
+              <p className="text-[13.5px] text-muted mt-1">
                 The classic floating pill, bottom-center, right where your eyes already are.
               </p>
             </div>
@@ -121,15 +121,15 @@ export function IndicatorStyles() {
           ].map(({ icon: Icon, text }) => (
             <li
               key={text}
-              className="flex items-start gap-2.5 rounded-xl border border-white/[0.07] bg-[#0D0E14] px-4 py-3 text-[13px] text-[#D4D7E5]"
+              className="flex items-start gap-2.5 rounded-xl border border-fg/[0.07] bg-canvas-2 px-4 py-3 text-[13px] text-fg-soft"
             >
-              <Icon className="h-4 w-4 mt-0.5 text-[#10B981] shrink-0" />
+              <Icon className="h-4 w-4 mt-0.5 text-live shrink-0" />
               {text}
             </li>
           ))}
         </ul>
-        <p className="mt-4 flex items-center gap-2 text-[12.5px] text-[#969BB0]">
-          <Check className="h-3.5 w-3.5 text-[#10B981]" />
+        <p className="mt-4 flex items-center gap-2 text-[12.5px] text-muted">
+          <Check className="h-3.5 w-3.5 text-live" />
           Switch any time in Settings → Dictation Overlay.
         </p>
       </div>

@@ -100,34 +100,34 @@ export function BentoFeatures() {
   const [selectedModel, setSelectedModel] = useState("parakeet");
 
   return (
-    <section id="features" className="py-20 border-t border-white/[0.08]">
+    <section id="features" className="py-20 border-t border-fg/[0.08]">
       <div className="max-w-[1040px] mx-auto px-6">
         <div className="max-w-[640px] mb-12">
-          <p className="font-mono-code text-[11.5px] uppercase tracking-wider text-[#969BB0] mb-2">
+          <p className="font-mono-code text-[11.5px] uppercase tracking-wider text-muted mb-2">
             Built for Windows
           </p>
-          <h2 className="font-display text-[40px] md:text-[50px] leading-[1.06] text-[#F5F6FA]">
+          <h2 className="font-display text-[40px] md:text-[50px] leading-[1.06] text-fg">
             Speak in any app. BetterWispr handles the rest.
           </h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
           {/* Card 1: Local-Only Architecture Flow (col-span-8) */}
-          <div className="md:col-span-8 bg-[#111218] border border-white/[0.08] rounded-2xl p-6 flex flex-col justify-between">
+          <div className="md:col-span-8 bg-surface border border-fg/[0.08] rounded-2xl p-6 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between gap-2 mb-3">
-                <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#F5F6FA]">
-                  <ShieldCheck className="h-4 w-4 text-[#10B981]" />
+                <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-fg">
+                  <ShieldCheck className="h-4 w-4 text-live" />
                   Local-Only Pipeline
                 </span>
-                <span className="font-mono-code text-[11px] px-2 py-0.5 rounded bg-[#10B981]/10 border border-[#10B981]/25 text-[#10B981]">
+                <span className="font-mono-code text-[11px] px-2 py-0.5 rounded bg-live/10 border border-live/25 text-live">
                   0 bytes uploaded
                 </span>
               </div>
-              <h3 className="text-[19px] font-semibold text-[#F5F6FA]">
+              <h3 className="text-[19px] font-semibold text-fg">
                 Audio never leaves your machine
               </h3>
-              <p className="text-[13.5px] text-[#969BB0] mt-1 max-w-[540px]">
+              <p className="text-[13.5px] text-muted mt-1 max-w-[540px]">
                 Native Rust capture via Windows WASAPI, resampled in memory to 16kHz PCM, transcribed on-device, and pasted straight into your cursor with automatic clipboard restore.
               </p>
             </div>
@@ -141,15 +141,15 @@ export function BentoFeatures() {
               ].map((node, idx) => (
                 <div
                   key={node.step}
-                  className="h-full p-3.5 rounded-xl bg-[#09090B] border border-white/[0.08] relative flex flex-col justify-between"
+                  className="h-full p-3.5 rounded-xl bg-canvas border border-fg/[0.08] relative flex flex-col justify-between"
                 >
-                  <div className="font-mono-code text-[10px] text-[#6E738A]">{node.step}</div>
-                  <div className="text-[13px] font-medium text-[#F5F6FA] mt-0.5">{node.title}</div>
-                  <div className="font-mono-code text-[10.5px] text-[#969BB0] mt-0.5">
+                  <div className="font-mono-code text-[10px] text-faint">{node.step}</div>
+                  <div className="text-[13px] font-medium text-fg mt-0.5">{node.title}</div>
+                  <div className="font-mono-code text-[10.5px] text-muted mt-0.5">
                     {node.sub}
                   </div>
                   {idx < 3 && (
-                    <ArrowRight className="hidden sm:block h-3.5 w-3.5 text-[#6E738A] absolute -right-3 top-1/2 -translate-y-1/2 z-10 bg-[#111218] rounded-full" />
+                    <ArrowRight className="hidden sm:block h-3.5 w-3.5 text-faint absolute -right-3 top-1/2 -translate-y-1/2 z-10 bg-surface rounded-full" />
                   )}
                 </div>
               ))}
@@ -157,45 +157,45 @@ export function BentoFeatures() {
           </div>
 
           {/* Card 2: Animated Hold-to-Talk Keycap Tile (col-span-4) */}
-          <div className="md:col-span-4 bg-[#111218] border border-white/[0.08] rounded-2xl p-6 flex flex-col justify-between">
+          <div className="md:col-span-4 bg-surface border border-fg/[0.08] rounded-2xl p-6 flex flex-col justify-between">
             <div>
-              <h3 className="text-[18px] font-semibold text-[#F5F6FA]">Hold to talk</h3>
-              <p className="text-[13px] text-[#969BB0] mt-1">
+              <h3 className="text-[18px] font-semibold text-fg">Hold to talk</h3>
+              <p className="text-[13px] text-muted mt-1">
                 Hold Alt + Space while you speak and release to paste, or switch to Press-to-Toggle.
               </p>
             </div>
 
             <div className="my-6 flex flex-col items-center gap-4">
-              <div className="flex items-center gap-2 font-mono-code text-[13px] text-[#F5F6FA]">
-                <kbd className="animate-keypress rounded-lg border border-white/15 bg-[#171923] px-3.5 py-2">
+              <div className="flex items-center gap-2 font-mono-code text-[13px] text-fg">
+                <kbd className="animate-keypress rounded-lg border border-fg/15 bg-surface-2 px-3.5 py-2">
                   Alt
                 </kbd>
-                <span className="text-[#6E738A]">+</span>
-                <kbd className="animate-keypress w-24 rounded-lg border border-white/15 bg-[#171923] px-3.5 py-2 text-center">
+                <span className="text-faint">+</span>
+                <kbd className="animate-keypress w-24 rounded-lg border border-fg/15 bg-surface-2 px-3.5 py-2 text-center">
                   Space
                 </kbd>
               </div>
-              <div className="inline-flex p-1 rounded-lg bg-[#09090B] border border-white/[0.08] text-[11.5px]">
-                <span className="rounded-md bg-[#F5F6FA] px-2.5 py-1 text-[#09090B] font-medium">
+              <div className="inline-flex p-1 rounded-lg bg-canvas border border-fg/[0.08] text-[11.5px]">
+                <span className="rounded-md bg-fg px-2.5 py-1 text-canvas font-medium">
                   Hold to talk
                 </span>
-                <span className="px-2.5 py-1 text-[#969BB0]">Press to toggle</span>
+                <span className="px-2.5 py-1 text-muted">Press to toggle</span>
               </div>
             </div>
 
-            <div className="font-mono-code text-[11px] text-[#6E738A]">
+            <div className="font-mono-code text-[11px] text-faint">
               Works with Ctrl, Alt, Win, or F-keys
             </div>
           </div>
 
           {/* Card 3: One-Click Local Models (col-span-5) */}
-          <div className="md:col-span-5 bg-[#111218] border border-white/[0.08] rounded-2xl p-6 flex flex-col justify-between">
+          <div className="md:col-span-5 bg-surface border border-fg/[0.08] rounded-2xl p-6 flex flex-col justify-between">
             <div>
-              <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#F5F6FA] mb-2">
+              <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-fg mb-2">
                 <Cpu className="h-4 w-4 text-[#4F7CFF]" />
                 Pick Your Engine
               </div>
-              <h3 className="text-[18px] font-semibold text-[#F5F6FA]">
+              <h3 className="text-[18px] font-semibold text-fg">
                 Fast CPU or 99-language GPU
               </h3>
             </div>
@@ -210,19 +210,19 @@ export function BentoFeatures() {
                     onClick={() => setSelectedModel(m.id)}
                     className={`w-full text-left p-3.5 rounded-xl border transition-colors cursor-pointer ${
                       active
-                        ? "border-white/30 bg-[#171923]"
-                        : "border-white/[0.07] bg-[#09090B]/60 hover:border-white/15"
+                        ? "border-fg/30 bg-surface-2"
+                        : "border-fg/[0.07] bg-canvas/60 hover:border-fg/15"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13.5px] font-semibold text-[#F5F6FA]">{m.name}</span>
-                      <span className="font-mono-code text-[11px] text-[#969BB0]">{m.disk}</span>
+                      <span className="text-[13.5px] font-semibold text-fg">{m.name}</span>
+                      <span className="font-mono-code text-[11px] text-muted">{m.disk}</span>
                     </div>
-                    <div className="font-mono-code text-[11px] text-[#969BB0] mt-1">
+                    <div className="font-mono-code text-[11px] text-muted mt-1">
                       {m.ram} · {m.meta}
                     </div>
                     {active && (
-                      <p className="text-[12px] text-[#969BB0] mt-1.5 leading-snug">{m.note}</p>
+                      <p className="text-[12px] text-muted mt-1.5 leading-snug">{m.note}</p>
                     )}
                   </button>
                 );
@@ -231,13 +231,13 @@ export function BentoFeatures() {
           </div>
 
           {/* Card 4: Live App-Aware Style Switcher (col-span-7) */}
-          <div className="md:col-span-7 bg-[#111218] border border-white/[0.08] rounded-2xl p-6 flex flex-col justify-between">
+          <div className="md:col-span-7 bg-surface border border-fg/[0.08] rounded-2xl p-6 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
-                <h3 className="text-[18px] font-semibold text-[#F5F6FA]">
+                <h3 className="text-[18px] font-semibold text-fg">
                   App-Aware Tone Styles
                 </h3>
-                <div className="inline-flex p-0.5 rounded-lg bg-[#09090B] border border-white/[0.08]">
+                <div className="inline-flex p-0.5 rounded-lg bg-canvas border border-fg/[0.08]">
                   {(["personal", "work", "email"] as StyleTab[]).map((tab) => (
                     <button
                       key={tab}
@@ -245,8 +245,8 @@ export function BentoFeatures() {
                       onClick={() => setStyleTab(tab)}
                       className={`px-3 py-1 rounded-md text-[12px] font-medium transition-colors cursor-pointer ${
                         styleTab === tab
-                          ? "bg-[#F5F6FA] text-[#09090B]"
-                          : "text-[#969BB0] hover:text-[#F5F6FA]"
+                          ? "bg-fg text-canvas"
+                          : "text-muted hover:text-fg"
                       }`}
                     >
                       {STYLE_SAMPLES[tab].label}
@@ -255,15 +255,15 @@ export function BentoFeatures() {
                 </div>
               </div>
 
-              <p className="text-[13px] text-[#969BB0]">
+              <p className="text-[13px] text-muted">
                 Spoken:{" "}
-                <span className="italic text-[#6E738A]">
+                <span className="italic text-faint">
                   &ldquo;um running ten mins late start the call without me and i will jump right in&rdquo;
                 </span>
               </p>
             </div>
 
-            <div className="mt-4 p-4 rounded-xl bg-[#09090B] border border-white/[0.08] flex-1 min-h-[168px] flex flex-col justify-between gap-4">
+            <div className="mt-4 p-4 rounded-xl bg-canvas border border-fg/[0.08] flex-1 min-h-[168px] flex flex-col justify-between gap-4">
               <div>
                 <div className="font-mono-code text-[11px] text-[#4F7CFF] mb-2.5">
                   Win32 foreground: {STYLE_SAMPLES[styleTab].apps}
@@ -275,60 +275,60 @@ export function BentoFeatures() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -4 }}
                     transition={{ duration: 0.16 }}
-                    className="text-[14.5px] leading-relaxed text-[#F5F6FA] whitespace-pre-wrap"
+                    className="text-[14.5px] leading-relaxed text-fg whitespace-pre-wrap"
                   >
                     {STYLE_SAMPLES[styleTab].output}
                   </motion.p>
                 </AnimatePresence>
               </div>
-              <div className="pt-3 border-t border-white/[0.06] font-mono-code text-[10.5px] text-[#6E738A]">
+              <div className="pt-3 border-t border-fg/[0.06] font-mono-code text-[10.5px] text-faint">
                 Detected automatically via GetForegroundWindow() + QueryFullProcessImageNameW
               </div>
             </div>
           </div>
 
           {/* Card 5: Meeting Notes Dual-Stream WASAPI Loopback (col-span-12) */}
-          <div className="md:col-span-12 bg-[#111218] border border-white/[0.08] rounded-2xl p-6 flex flex-col justify-between">
+          <div className="md:col-span-12 bg-surface border border-fg/[0.08] rounded-2xl p-6 flex flex-col justify-between">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
               <div>
-                <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#F5F6FA]">
-                  <Users className="h-4 w-4 text-[#10B981]" />
+                <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-fg">
+                  <Users className="h-4 w-4 text-live" />
                   Meeting Notes Built In
                 </span>
-                <p className="text-[13px] text-[#969BB0] mt-1">
+                <p className="text-[13px] text-muted mt-1">
                   Records your mic as Me and Zoom, Meet, or Teams system audio as Them without virtual audio cables, then summarizes locally via Ollama.
                 </p>
               </div>
-              <span className="font-mono-code text-[10.5px] px-2.5 py-1 rounded bg-[#09090B] border border-white/[0.08] text-[#969BB0] w-fit shrink-0">
+              <span className="font-mono-code text-[10.5px] px-2.5 py-1 rounded bg-canvas border border-fg/[0.08] text-muted w-fit shrink-0">
                 WASAPI Loopback
               </span>
             </div>
 
             <div className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div className="p-4 rounded-xl bg-[#09090B] border border-white/[0.08] space-y-2.5">
+              <div className="p-4 rounded-xl bg-canvas border border-fg/[0.08] space-y-2.5">
                 {MEETING_LINES.map((item, i) => (
                   <div key={i} className="text-[12.5px] leading-snug">
                     <span
                       className={`font-mono-code text-[11px] mr-2 ${
-                        item.speaker === "Me" ? "text-[#10B981]" : "text-[#4F7CFF]"
+                        item.speaker === "Me" ? "text-live" : "text-[#4F7CFF]"
                       }`}
                     >
                       {item.speaker}:
                     </span>
-                    <span className="text-[#D4D7E5]">{item.text}</span>
+                    <span className="text-fg-soft">{item.text}</span>
                   </div>
                 ))}
               </div>
-              <div className="p-4 rounded-xl bg-[#09090B] border border-white/[0.08] space-y-2.5">
-                <div className="font-mono-code text-[10.5px] uppercase tracking-wider text-[#6E738A]">
+              <div className="p-4 rounded-xl bg-canvas border border-fg/[0.08] space-y-2.5">
+                <div className="font-mono-code text-[10.5px] uppercase tracking-wider text-faint">
                   Local Action Items
                 </div>
                 {MEETING_ACTIONS.map((a) => (
-                  <div key={a.label} className="flex items-start gap-2 text-[12.5px] text-[#D4D7E5]">
+                  <div key={a.label} className="flex items-start gap-2 text-[12.5px] text-fg-soft">
                     {a.done ? (
-                      <CheckSquare className="h-3.5 w-3.5 text-[#10B981] shrink-0 mt-0.5" />
+                      <CheckSquare className="h-3.5 w-3.5 text-live shrink-0 mt-0.5" />
                     ) : (
-                      <Square className="h-3.5 w-3.5 text-[#6E738A] shrink-0 mt-0.5" />
+                      <Square className="h-3.5 w-3.5 text-faint shrink-0 mt-0.5" />
                     )}
                     <span>{a.label}</span>
                   </div>
@@ -338,13 +338,13 @@ export function BentoFeatures() {
           </div>
 
           {/* Card 6: Voice Commands (col-span-6) */}
-          <div className="md:col-span-6 bg-[#111218] border border-white/[0.08] rounded-2xl p-6 flex flex-col justify-between">
+          <div className="md:col-span-6 bg-surface border border-fg/[0.08] rounded-2xl p-6 flex flex-col justify-between">
             <div>
-              <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#F5F6FA] mb-2">
-                <Command className="h-4 w-4 text-[#969BB0]" />
+              <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-fg mb-2">
+                <Command className="h-4 w-4 text-muted" />
                 Voice Commands
               </div>
-              <p className="text-[13px] text-[#969BB0]">
+              <p className="text-[13px] text-muted">
                 Instant Rust regex handles punctuation and rollbacks cleanly without waiting on an LLM.
               </p>
             </div>
@@ -353,10 +353,10 @@ export function BentoFeatures() {
               {VOICE_COMMANDS.map((cmd) => (
                 <div
                   key={cmd.spoken}
-                  className="flex items-center justify-between gap-3 text-[13px] py-2 border-b border-white/[0.06] last:border-b-0"
+                  className="flex items-center justify-between gap-3 text-[13px] py-2 border-b border-fg/[0.06] last:border-b-0"
                 >
-                  <span className="text-[#969BB0] whitespace-nowrap">{cmd.spoken}</span>
-                  <span className="font-mono-code text-[11.5px] px-2 py-0.5 rounded bg-[#09090B] border border-white/[0.08] text-[#F5F6FA] whitespace-nowrap">
+                  <span className="text-muted whitespace-nowrap">{cmd.spoken}</span>
+                  <span className="font-mono-code text-[11.5px] px-2 py-0.5 rounded bg-canvas border border-fg/[0.08] text-fg whitespace-nowrap">
                     {cmd.result}
                   </span>
                 </div>
@@ -365,13 +365,13 @@ export function BentoFeatures() {
           </div>
 
           {/* Card 7: Custom Vocabulary (col-span-6) */}
-          <div className="md:col-span-6 bg-[#111218] border border-white/[0.08] rounded-2xl p-6 flex flex-col justify-between">
+          <div className="md:col-span-6 bg-surface border border-fg/[0.08] rounded-2xl p-6 flex flex-col justify-between">
             <div>
-              <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#F5F6FA] mb-2">
-                <BookOpen className="h-4 w-4 text-[#969BB0]" />
+              <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-fg mb-2">
+                <BookOpen className="h-4 w-4 text-muted" />
                 Custom Vocabulary
               </div>
-              <p className="text-[13px] text-[#969BB0]">
+              <p className="text-[13px] text-muted">
                 Spell acronyms, repos, and product names your way every single time.
               </p>
             </div>
@@ -380,12 +380,12 @@ export function BentoFeatures() {
               {VOCAB_RULES.map((rule) => (
                 <div
                   key={rule.spoken}
-                  className="px-3 py-2 rounded-lg bg-[#09090B] border border-white/[0.08] flex items-center justify-between gap-3 text-[12.5px]"
+                  className="px-3 py-2 rounded-lg bg-canvas border border-fg/[0.08] flex items-center justify-between gap-3 text-[12.5px]"
                 >
-                  <span className="text-[#969BB0] whitespace-nowrap">&ldquo;{rule.spoken}&rdquo;</span>
+                  <span className="text-muted whitespace-nowrap">&ldquo;{rule.spoken}&rdquo;</span>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[#6E738A]">&rarr;</span>
-                    <span className="font-mono-code text-[#F5F6FA] whitespace-nowrap">
+                    <span className="text-faint">&rarr;</span>
+                    <span className="font-mono-code text-fg whitespace-nowrap">
                       {rule.target}
                     </span>
                   </div>

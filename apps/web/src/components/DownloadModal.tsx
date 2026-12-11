@@ -56,17 +56,17 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
             exit={{ opacity: 0, y: 8, scale: 0.98 }}
             transition={{ duration: 0.18 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[540px] rounded-2xl bg-[#111218] border border-white/[0.12] p-6 sm:p-7 shadow-[0_24px_80px_rgba(0,0,0,0.75)] text-left"
+            className="w-full max-w-[540px] rounded-2xl bg-surface border border-fg/[0.12] p-6 sm:p-7 shadow-[0_24px_80px_rgba(0,0,0,0.75)] text-left"
           >
             <div className="flex items-start justify-between gap-4">
-              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#10B981]/10 border border-[#10B981]/25 font-mono-code text-[11px] text-[#10B981]">
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-live/10 border border-live/25 font-mono-code text-[11px] text-live">
                 <Check className="h-3.5 w-3.5" />
                 Download started
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1.5 rounded-lg text-[#969BB0] hover:text-[#F5F6FA] hover:bg-white/[0.06] cursor-pointer"
+                className="p-1.5 rounded-lg text-muted hover:text-fg hover:bg-fg/[0.06] cursor-pointer"
                 aria-label="Close download screen"
               >
                 <X className="h-4 w-4" />
@@ -75,21 +75,21 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
 
             <h2
               id="download-modal-title"
-              className="font-display text-[36px] sm:text-[42px] leading-[1.06] text-[#F5F6FA] mt-4"
+              className="font-display text-[36px] sm:text-[42px] leading-[1.06] text-fg mt-4"
             >
               Thanks for trying BetterWispr.
             </h2>
 
-            <p className="text-[14px] leading-relaxed text-[#969BB0] mt-2">
+            <p className="text-[14px] leading-relaxed text-muted mt-2">
               Your Windows installer{" "}
-              <span className="font-mono-code text-[12.5px] text-[#F5F6FA]">
+              <span className="font-mono-code text-[12.5px] text-fg">
                 BetterWispr_0.1.0_x64-setup.exe
               </span>{" "}
               (4.8 MB) is downloading now.
             </p>
 
             {/* Quick Start Steps */}
-            <ol className="mt-5 p-4 rounded-xl bg-[#09090B] border border-white/[0.08] space-y-2.5 text-[13px] text-[#D4D7E5]">
+            <ol className="mt-5 p-4 rounded-xl bg-canvas border border-fg/[0.08] space-y-2.5 text-[13px] text-fg-soft">
               <li className="flex items-start gap-2.5">
                 <span className="font-mono-code text-[11px] text-[#4F7CFF] mt-0.5">01</span>
                 <span>Run the installer and launch BetterWispr from your Start Menu.</span>
@@ -102,7 +102,7 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
                 <span className="font-mono-code text-[11px] text-[#4F7CFF] mt-0.5">03</span>
                 <span>
                   Hold{" "}
-                  <kbd className="font-mono-code text-[11.5px] px-1.5 py-0.5 rounded bg-[#171923] border border-white/10 text-[#F5F6FA]">
+                  <kbd className="font-mono-code text-[11.5px] px-1.5 py-0.5 rounded bg-surface-2 border border-fg/10 text-fg">
                     Alt + Space
                   </kbd>{" "}
                   in any Windows app, speak, and release to paste.
@@ -111,12 +111,12 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
             </ol>
 
             {/* Open-Source Inspection & Source Code Actions */}
-            <div className="mt-5 p-4 rounded-xl bg-[#161822] border border-white/[0.08]">
-              <div className="flex items-center gap-2 text-[13px] font-medium text-[#F5F6FA]">
+            <div className="mt-5 p-4 rounded-xl bg-surface-3 border border-fg/[0.08]">
+              <div className="flex items-center gap-2 text-[13px] font-medium text-fg">
                 <Code2 className="h-4 w-4 text-[#4F7CFF]" />
                 100% Open Source (Apache 2.0)
               </div>
-              <p className="text-[12.5px] text-[#969BB0] mt-1 leading-relaxed">
+              <p className="text-[12.5px] text-muted mt-1 leading-relaxed">
                 Verify every line of the Rust WASAPI engine, Win32 foreground detector, and Tauri v2
                 build pipeline directly on GitHub.
               </p>
@@ -125,7 +125,7 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
                   href={REPO_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#F5F6FA] text-[#09090B] text-[13px] font-semibold hover:bg-white transition-colors"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-fg text-canvas text-[13px] font-semibold hover:opacity-90 transition-colors"
                 >
                   <Github className="h-3.5 w-3.5" />
                   View Source Code
@@ -134,20 +134,20 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
                   href={RELEASE_TAG_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#09090B] border border-white/15 text-[#F5F6FA] text-[13px] font-medium hover:border-white/35 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-canvas border border-fg/15 text-fg text-[13px] font-medium hover:border-fg/35 transition-colors"
                 >
                   Release v0.1.0
-                  <ExternalLink className="h-3.5 w-3.5 text-[#969BB0]" />
+                  <ExternalLink className="h-3.5 w-3.5 text-muted" />
                 </a>
               </div>
             </div>
 
             {/* Direct fallback links */}
-            <div className="mt-5 pt-4 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-3 text-[12px] text-[#969BB0]">
+            <div className="mt-5 pt-4 border-t border-fg/[0.08] flex flex-wrap items-center justify-between gap-3 text-[12px] text-muted">
               <button
                 type="button"
                 onClick={() => triggerDirectDownload(DIRECT_EXE_URL)}
-                className="inline-flex items-center gap-1.5 text-[#F5F6FA] hover:underline underline-offset-4 cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-fg hover:underline underline-offset-4 cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
                 Restart .exe download
@@ -155,7 +155,7 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
               <button
                 type="button"
                 onClick={() => triggerDirectDownload(DIRECT_MSI_URL)}
-                className="hover:text-[#F5F6FA] underline underline-offset-4 cursor-pointer"
+                className="hover:text-fg underline underline-offset-4 cursor-pointer"
               >
                 Download .msi installer (6.8 MB)
               </button>
