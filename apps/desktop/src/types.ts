@@ -18,6 +18,8 @@ export interface AppBehavior {
   pressEnter: boolean;
   typeText: boolean;
   skipHistory: boolean;
+  /** Spoken language for this app ("" = global setting). */
+  language: string;
 }
 
 export interface ByokConfig {
@@ -64,6 +66,7 @@ export interface AppSettings {
   overlayOffset: number;
   overlayOpacity: number;
   overlayHoldMs: number;
+  checkForUpdates: boolean;
   ollamaUrl: string;
   ollamaModel: string;
   byok: ByokConfig;
@@ -170,4 +173,11 @@ export interface MeetingNoteRecord {
   durationMs: number;
   segments: MeetingSegment[];
   summary: string;
+}
+
+export interface UpdateInfo {
+  current: string;
+  latest: string;
+  url: string;
+  notes: string;
 }

@@ -26,6 +26,7 @@ import { CatMark } from "./CatMark";
 import { AppThemePicker, AppearancePicker, OverlayPreview, ShortcutRecorder, Toggle } from "./Customize";
 import { AppRulesSection, OutputSection, OverlayPlacement, PrivacySection, RecordingSection, ShortcutExtras } from "./SettingsControls";
 import type {
+  UpdateInfo,
   AppSettings,
   AppStyleRule,
   AppToneStyle,
@@ -115,6 +116,14 @@ export function Dashboard({
   const [downloadMap, setDownloadMap] = useState<Record<string, DownloadProgressEvent>>({});
   const [downloadErrors, setDownloadErrors] = useState<Record<string, string>>({});
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+
+  // One quiet check per launch; failures (offline, rate limits) are ignored.
+  useEffect(() => {
+    if (!settings.checkForUpdates) return;
+    api.checkForUpdate().then(setUpdate).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.checkForUpdates]);
 
   async function refreshAll() {
     const [hist, vocab, styles, ins, devs, mtgs, isPaused] = await Promise.all([
@@ -356,6 +365,32 @@ export function Dashboard({
             })}
           </nav>
         </div>
+
+        {update && (
+          <div className="mb-2.5 p-3 rounded-xl bg-surface border border-line-strong">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-semibold text-ink">Update available</span>
+              <button
+                type="button"
+                aria-label="Dismiss update"
+                onClick={() => setUpdate(null)}
+                className="text-faint hover:text-ink text-[14px] leading-none"
+              >
+                ×
+              </button>
+            </div>
+            <p className="text-[11.5px] text-muted mt-0.5">
+              Version {update.latest} is out (you have {update.current}).
+            </p>
+            <button
+              type="button"
+              onClick={() => api.openProjectUrl(update.url)}
+              className="mt-2 w-full py-1.5 rounded-lg bg-ink text-on-ink text-[12px] font-medium"
+            >
+              Get the update
+            </button>
+          </div>
+        )}
 
         {/* Bottom Shortcut & Status Pill */}
         <div className="p-3 rounded-xl bg-canvas border border-line space-y-2.5">

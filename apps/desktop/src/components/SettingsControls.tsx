@@ -197,6 +197,9 @@ export function OutputSection({ settings, save }: { settings: AppSettings; save:
       <Row title="Write numbers as digits" desc={'"twenty five percent" becomes 25%. Single words like "one" stay as words.'}>
         <Toggle checked={settings.numbersAsDigits} onChange={(v) => save({ numbersAsDigits: v })} label="Numbers as digits" />
       </Row>
+      <Row title="Voice undo" desc={'Say "scratch that" on its own to delete your last dictation (same app, within 2 minutes). Always on.'}>
+        <span className="text-[11.5px] text-muted font-mono-code">"scratch that"</span>
+      </Row>
       <Row title="Spoken emoji" desc={'Say "heart emoji" or "thumbs up emoji" to insert ❤️ 👍.'}>
         <Toggle checked={settings.spokenEmoji} onChange={(v) => save({ spokenEmoji: v })} label="Spoken emoji" />
       </Row>
@@ -233,7 +236,7 @@ export function OutputSection({ settings, save }: { settings: AppSettings; save:
 
 // ------------------------------------------------------------------ Per-app rules
 
-const EMPTY_RULE: AppBehavior = { appExe: "", disabled: false, pressEnter: false, typeText: false, skipHistory: false };
+const EMPTY_RULE: AppBehavior = { appExe: "", disabled: false, pressEnter: false, typeText: false, skipHistory: false, language: "" };
 
 export function AppRulesSection({ settings, save }: { settings: AppSettings; save: Save }) {
   const [draft, setDraft] = useState("");
@@ -256,7 +259,7 @@ export function AppRulesSection({ settings, save }: { settings: AppSettings; sav
     setDraft("");
   };
 
-  const cols: { key: keyof Omit<AppBehavior, "appExe">; label: string; title: string }[] = [
+  const cols: { key: keyof Omit<AppBehavior, "appExe" | "language">; label: string; title: string }[] = [
     { key: "disabled", label: "Off here", title: "Don't dictate in this app at all" },
     { key: "pressEnter", label: "Send Enter", title: "Press Enter after pasting (chat apps)" },
     { key: "typeText", label: "Type it", title: "Type characters instead of pasting (terminals, games, remote desktops)" },
@@ -274,17 +277,18 @@ export function AppRulesSection({ settings, save }: { settings: AppSettings; sav
 
       {rules.length > 0 && (
         <div className="border border-line rounded-lg overflow-hidden">
-          <div className="grid grid-cols-[1fr_repeat(4,84px)_36px] items-center bg-subtle px-3 h-8 text-[11px] font-medium text-muted">
+          <div className="grid grid-cols-[1fr_repeat(4,72px)_96px_36px] items-center bg-subtle px-3 h-8 text-[11px] font-medium text-muted">
             <span>App</span>
             {cols.map((c) => (
               <span key={c.key} className="text-center" title={c.title}>
                 {c.label}
               </span>
             ))}
+            <span className="text-center" title="Spoken language in this app (Whisper Large)">Language</span>
             <span />
           </div>
           {rules.map((r, i) => (
-            <div key={r.appExe} className="grid grid-cols-[1fr_repeat(4,84px)_36px] items-center px-3 h-11 border-t border-line">
+            <div key={r.appExe} className="grid grid-cols-[1fr_repeat(4,72px)_96px_36px] items-center px-3 h-11 border-t border-line">
               <span className="font-mono-code text-[12px] truncate">{r.appExe}</span>
               {cols.map((c) => (
                 <span key={c.key} className="flex justify-center">
@@ -295,6 +299,19 @@ export function AppRulesSection({ settings, save }: { settings: AppSettings; sav
                   />
                 </span>
               ))}
+              <select
+                value={r.language}
+                onChange={(e) => update(i, { language: e.target.value })}
+                aria-label={`Language for ${r.appExe}`}
+                className="h-7 px-1.5 rounded-md bg-canvas border border-line text-[11.5px] focus:outline-none focus:border-ink"
+              >
+                <option value="">Default</option>
+                {LANGUAGES.filter((l) => l.code !== "auto").map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
                 aria-label={`Remove rule for ${r.appExe}`}
@@ -307,7 +324,9 @@ export function AppRulesSection({ settings, save }: { settings: AppSettings; sav
           ))}
         </div>
       )}
-      <p className="text-[11.5px] text-faint -mt-1">A rule with every switch off is removed automatically.</p>
+      <p className="text-[11.5px] text-faint -mt-1">
+        A rule with every switch off and the default language is removed automatically. Languages other than English need Whisper Large.
+      </p>
 
       <form onSubmit={add} className="flex gap-2">
         <input
@@ -449,6 +468,9 @@ export function PrivacySection({
           </select>
         </Row>
       )}
+      <Row title="Check for updates" desc="Asks GitHub once per launch whether a newer version exists. Nothing about you is sent.">
+        <Toggle checked={settings.checkForUpdates} onChange={(v) => save({ checkForUpdates: v })} label="Check for updates" />
+      </Row>
       <div className="border-t border-line pt-4">
         <Row title="Backup" desc="Settings, vocabulary and app styles in one file, for a new PC or a fresh install.">
           <div className="flex gap-2">
@@ -480,6 +502,36 @@ export function PrivacySection({
           </div>
         </Row>
         {note && <p className={`mt-2 text-[12px] ${note.ok ? "text-success" : "text-danger"}`}>{note.text}</p>}
+      </div>
+      <div className="border-t border-line pt-4">
+        <Row
+          title="Something not working?"
+          desc="Copies app version, models, recent errors and settings (no API key, no dictations) to paste into a GitHub issue."
+        >
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(await api.diagnosticsReport());
+                  setNote({ ok: true, text: "Diagnostics copied. Paste them into a new GitHub issue." });
+                } catch (err) {
+                  setNote({ ok: false, text: String(err) });
+                }
+              }}
+              className="h-9 px-3 rounded-lg border border-line text-[12.5px] font-medium hover:border-ink"
+            >
+              Copy diagnostics
+            </button>
+            <button
+              type="button"
+              onClick={() => api.openProjectUrl("https://github.com/sumitttt4/betterwispr-win/issues/new")}
+              className="h-9 px-3 rounded-lg border border-line text-[12.5px] font-medium hover:border-ink"
+            >
+              Report an issue
+            </button>
+          </div>
+        </Row>
       </div>
     </section>
   );

@@ -26,9 +26,9 @@ export function applyAppTheme(theme: AppTheme): () => void {
 
 /** Called before React renders so the window never flashes the wrong theme. */
 export function applyCachedTheme() {
-  let cached: AppTheme = "system";
+  let cached: AppTheme = "light";
   try {
-    cached = (localStorage.getItem(KEY) as AppTheme) || "system";
+    cached = (localStorage.getItem(KEY) as AppTheme) || "light";
   } catch {
     /* storage unavailable */
   }

@@ -1,4 +1,5 @@
 import type {
+  UpdateInfo,
   AppSettings,
   AppStyleRule,
   AppToneStyle,
@@ -55,7 +56,7 @@ let previewSettings: AppSettings = {
   showCapsulePartials: true,
   overlayStyle: "notch",
   overlayTheme: "dark",
-  appTheme: (new URLSearchParams(window.location.search).get("theme") as AppSettings["appTheme"]) || "system",
+  appTheme: (new URLSearchParams(window.location.search).get("theme") as AppSettings["appTheme"]) || "light",
   accentColor: "#10B981",
   pet: "🐶",
   petImage: "",
@@ -71,13 +72,14 @@ let previewSettings: AppSettings = {
   numbersAsDigits: false,
   spokenEmoji: false,
   translateToEnglish: false,
-  appBehaviors: [{ appExe: "keepass.exe", disabled: true, pressEnter: false, typeText: false, skipHistory: true }],
+  appBehaviors: [{ appExe: "keepass.exe", disabled: true, pressEnter: false, typeText: false, skipHistory: true, language: "" }],
   saveHistory: true,
   historyRetentionDays: 0,
   overlayMonitor: "cursor",
   overlayOffset: 0,
   overlayOpacity: 100,
   overlayHoldMs: 900,
+  checkForUpdates: true,
   onboardingCompleted: new URLSearchParams(window.location.search).get("onboarding") !== "1",
   ollamaUrl: "http://localhost:11434",
   ollamaModel: "llama3.2:3b",
@@ -492,6 +494,25 @@ export const api = {
     const data = JSON.parse(json);
     if (data?.format !== "betterwispr-backup") throw new Error("That file isn't a BetterWispr backup.");
     return { ...previewSettings, ...data.settings, onboardingCompleted: true };
+  },
+
+  async checkForUpdate(): Promise<UpdateInfo | null> {
+    if (isTauriRuntime()) return tauriInvoke("check_for_update");
+    // Browser preview: ?update=1 shows the banner.
+    if (new URLSearchParams(window.location.search).get("update") === "1") {
+      return { current: "0.1.0", latest: "0.2.0", url: "https://github.com/sumitttt4/betterwispr-win/releases/latest", notes: "" };
+    }
+    return null;
+  },
+
+  async diagnosticsReport(): Promise<string> {
+    if (isTauriRuntime()) return tauriInvoke("diagnostics_report");
+    return `BetterWispr (browser preview)\nUser agent: ${navigator.userAgent}\n`;
+  },
+
+  async openProjectUrl(url: string): Promise<void> {
+    if (isTauriRuntime()) return tauriInvoke("open_project_url", { url });
+    window.open(url, "_blank", "noopener");
   },
 
   async pasteLast(): Promise<void> {

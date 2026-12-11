@@ -18,14 +18,14 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`dark ${GeistSans.variable} ${GeistMono.variable}`}
+      className={`light ${GeistSans.variable} ${GeistMono.variable}`}
     >
       <head>
         <link rel="preload" href="/fonts/LiberationSerif-Regular.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         {/* Set the theme before paint: saved choice, else the OS preference. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem("bw-site-theme");if(!t)t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.classList.toggle("light",t==="light");document.documentElement.classList.toggle("dark",t!=="light")}catch(e){}`,
+            __html: `try{var t=localStorage.getItem("bw-site-theme");if(t!=="dark")t="light";document.documentElement.classList.toggle("light",t==="light");document.documentElement.classList.toggle("dark",t!=="light")}catch(e){}`,
           }}
         />
       </head>

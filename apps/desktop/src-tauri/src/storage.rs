@@ -76,6 +76,8 @@ pub struct AppBehavior {
     pub type_text: bool,
     /// Never store dictations made in this app.
     pub skip_history: bool,
+    /// Spoken-language override for this app ("" = use the global language).
+    pub language: String,
 }
 
 /// Longest custom pet image accepted, as a data URL (the UI downsizes to 96px first).
@@ -85,8 +87,8 @@ pub const MAX_PET_IMAGE_CHARS: usize = 200_000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum AppTheme {
-    #[default]
     System,
+    #[default]
     Light,
     Dark,
 }
@@ -158,6 +160,8 @@ pub struct AppSettings {
     pub overlay_opacity: u8,
     /// How long the "Pasted" confirmation stays on screen.
     pub overlay_hold_ms: u32,
+    /// Ask GitHub once per launch whether a newer release exists. Nothing else is sent.
+    pub check_for_updates: bool,
 
     pub ollama_url: String,
     pub ollama_model: String,
@@ -205,15 +209,22 @@ impl AppSettings {
             .into_iter()
             .map(|mut b| {
                 b.app_exe = b.app_exe.trim().to_lowercase();
+                b.language = b.language.trim().to_lowercase();
                 b
             })
             .filter(|b| {
                 !b.app_exe.is_empty()
-                    && (b.disabled || b.press_enter || b.type_text || b.skip_history)
+                    && (b.disabled || b.press_enter || b.type_text || b.skip_history || !b.language.is_empty())
                     && seen.insert(b.app_exe.clone())
             })
             .collect();
         self
+    }
+
+    /// Language for dictation in this app: its override, else the global setting.
+    pub fn language_for(&self, exe: &str) -> String {
+        let b = self.behavior_for(exe);
+        if b.language.is_empty() { self.language.clone() } else { b.language }
     }
 
     /// Behavior overrides for an executable (all off when the app has none).
@@ -240,7 +251,7 @@ impl Default for AppSettings {
             show_capsule_partials: true,
             overlay_style: OverlayStyle::Capsule,
             overlay_theme: OverlayTheme::Dark,
-            app_theme: AppTheme::System,
+            app_theme: AppTheme::Light,
             accent_color: "#10B981".into(),
             pet: String::new(),
             pet_image: String::new(),
@@ -264,6 +275,7 @@ impl Default for AppSettings {
             overlay_offset: 0,
             overlay_opacity: 100,
             overlay_hold_ms: 900,
+            check_for_updates: true,
             ollama_url: "http://localhost:11434".into(),
             ollama_model: "llama3.2:3b".into(),
             byok: ByokConfig::default(),
@@ -812,7 +824,7 @@ mod tests {
         assert_eq!(parsed.shortcut, "F8");
         assert!(parsed.onboarding_completed);
         assert_eq!(parsed.overlay_style, OverlayStyle::Capsule);
-        assert_eq!(parsed.app_theme, AppTheme::System);
+        assert_eq!(parsed.app_theme, AppTheme::Light);
     }
 
     #[test]
@@ -829,6 +841,7 @@ mod tests {
                 AppBehavior { app_exe: " Slack.EXE ".into(), press_enter: true, ..Default::default() },
                 AppBehavior { app_exe: "slack.exe".into(), disabled: true, ..Default::default() },
                 AppBehavior { app_exe: "notepad.exe".into(), ..Default::default() },
+                AppBehavior { app_exe: "whatsapp.exe".into(), language: " HI ".into(), ..Default::default() },
             ],
             ..AppSettings::default()
         }
@@ -841,7 +854,9 @@ mod tests {
         assert_eq!(s.overlay_hold_ms, 300);
         assert!(s.pet_image.is_empty());
         // Deduplicated (first wins), lowercased, and no-op entries dropped.
-        assert_eq!(s.app_behaviors.len(), 1);
+        assert_eq!(s.app_behaviors.len(), 2);
+        assert_eq!(s.language_for("WhatsApp.exe"), "hi");
+        assert_eq!(s.language_for("slack.exe"), s.language);
         assert!(s.behavior_for("SLACK.exe").press_enter);
         assert!(!s.behavior_for("slack.exe").disabled);
         assert_eq!(s.behavior_for("other.exe"), AppBehavior::default());

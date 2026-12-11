@@ -12,7 +12,7 @@ use chrono::Utc;
 use cleanup::{count_words, run_cleanup, CleanupMode, CleanupResult, VocabularyEntry};
 use directories::ProjectDirs;
 use injector::{
-    copy_to_clipboard, inject_text_with, resolve_foreground_context, suppress_alt_menu_activation,
+    backspaces_for, copy_to_clipboard, delete_backwards, inject_text_with, resolve_foreground_context, suppress_alt_menu_activation,
     AppStyleRule, AppToneStyle, ForegroundContext, InjectOptions, InjectionOutcome,
 };
 use serde::{Deserialize, Serialize};
@@ -62,6 +62,10 @@ pub struct AppState {
     pub is_listening: AtomicBool,
     /// Last text we pasted, for the "paste last dictation" shortcut.
     pub last_text: Mutex<Option<String>>,
+    /// What we last typed or pasted, where, and when: lets "scratch that" remove it.
+    pub last_injected: Mutex<Option<(String, String, std::time::Instant)>>,
+    /// Last few errors and fallbacks shown in the overlay, for "Copy diagnostics".
+    pub recent_issues: Mutex<std::collections::VecDeque<String>>,
     /// Increments per recording so a stale auto-stop timer can't end a newer one.
     pub capture_seq: AtomicU64,
 }
@@ -88,6 +92,8 @@ impl AppState {
             shortcuts_paused: AtomicBool::new(false),
             is_listening: AtomicBool::new(false),
             last_text: Mutex::new(None),
+            last_injected: Mutex::new(None),
+            recent_issues: Mutex::new(std::collections::VecDeque::new()),
             capture_seq: AtomicU64::new(0),
         }
     }
@@ -258,7 +264,52 @@ fn catalog_with_runtimes(state: &AppState) -> Vec<ModelDescriptor> {
 }
 
 fn emit_status(app: &AppHandle, payload: DictationStatusPayload) {
+    if matches!(payload.phase.as_str(), "error" | "copied") {
+        if let (Some(msg), Some(state)) = (payload.message.as_ref(), app.try_state::<AppState>()) {
+            if let Ok(mut q) = state.recent_issues.lock() {
+                let app_exe = payload.app_exe.clone().unwrap_or_default();
+                q.push_back(format!("{} [{}] {} {}", Utc::now().format("%Y-%m-%d %H:%M:%S"), payload.phase, app_exe, msg));
+                while q.len() > 20 {
+                    q.pop_front();
+                }
+            }
+        }
+    }
     let _ = app.emit("dictation://status", payload);
+}
+
+/// Plain-text report for bug reports. Secrets and personal content are left out.
+#[tauri::command]
+fn diagnostics_report(state: State<'_, AppState>) -> String {
+    let mut settings = state.storage.get_settings().unwrap_or_default();
+    if !settings.byok.api_key.is_empty() {
+        settings.byok.api_key = "(set, hidden)".into();
+    }
+    if !settings.pet_image.is_empty() {
+        settings.pet_image = "(custom image)".into();
+    }
+    let mut out = String::new();
+    out.push_str(&format!("BetterWispr {}\n", env!("CARGO_PKG_VERSION")));
+    out.push_str(&format!("OS: {} {}\n", std::env::consts::OS, std::env::consts::ARCH));
+    out.push_str(&format!("Runtimes dir: {:?}\n", state.runtimes_dir.get()));
+    out.push_str("\nModels:\n");
+    for m in catalog_with_runtimes(&state) {
+        out.push_str(&format!(
+            "  {:<24} installed={:<5} runtime={}\n",
+            m.id, m.installed, m.runtime_ready
+        ));
+    }
+    let history = state.storage.list_transcripts(None, 100_000).map(|h| h.len()).unwrap_or(0);
+    out.push_str(&format!("\nSaved dictations: {history}\n"));
+    out.push_str("\nRecent issues:\n");
+    match state.recent_issues.lock() {
+        Ok(q) if !q.is_empty() => q.iter().for_each(|l| out.push_str(&format!("  {l}\n"))),
+        _ => out.push_str("  (none this session)\n"),
+    }
+    out.push_str("\nSettings:\n");
+    out.push_str(&serde_json::to_string_pretty(&settings).unwrap_or_default());
+    out.push('\n');
+    out
 }
 
 fn status(phase: &str) -> DictationStatusPayload {
@@ -438,6 +489,19 @@ fn cancel_capture(app: AppHandle) {
     });
 }
 
+/// "scratch that", "delete that" or "undo that", said on its own.
+fn is_scratch_command(raw: &str) -> bool {
+    let norm: String = raw
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || c.is_whitespace())
+        .collect();
+    matches!(
+        norm.split_whitespace().collect::<Vec<_>>().join(" ").as_str(),
+        "scratch that" | "delete that" | "undo that" | "scratch that please" | "delete that please"
+    )
+}
+
 fn finish_capture_and_transcribe(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
@@ -515,7 +579,7 @@ fn finish_capture_and_transcribe(app: AppHandle) {
         let engine = build_engine(&state, &settings);
 
         let raw_output = match engine
-            .transcribe(&captured.samples_16k, &settings.language)
+            .transcribe(&captured.samples_16k, &settings.language_for(&fg_ctx.exe_name))
             .await
         {
             Ok(out) => out,
@@ -529,6 +593,36 @@ fn finish_capture_and_transcribe(app: AppHandle) {
         if raw_output.text.trim().is_empty() {
             emit_status(&app, status("idle"));
             hide_capsule_delayed(app.clone(), 200);
+            return;
+        }
+
+        // "Scratch that": remove the previous dictation instead of typing anything.
+        if is_scratch_command(&raw_output.text) {
+            let target = state.last_injected.lock().ok().and_then(|mut g| g.take());
+            let message = match target {
+                Some((text, exe, at))
+                    if exe == fg_ctx.exe_name && at.elapsed() < std::time::Duration::from_secs(120) =>
+                {
+                    let n = backspaces_for(&text);
+                    match tokio::task::spawn_blocking(move || delete_backwards(n)).await {
+                        Ok(Ok(())) => "Removed your last dictation".to_string(),
+                        _ => "Couldn't remove the last dictation".to_string(),
+                    }
+                }
+                Some(_) => "Nothing to scratch here: the last dictation went to another app or is too old".to_string(),
+                None => "Nothing to scratch yet".to_string(),
+            };
+            emit_status(
+                &app,
+                DictationStatusPayload {
+                    phase: "pasted".into(),
+                    partial_text: String::new(),
+                    message: Some(message),
+                    app_exe: Some(fg_ctx.exe_name),
+                    style: Some(fg_ctx.style),
+                },
+            );
+            hide_capsule_delayed(app.clone(), settings.overlay_hold_ms as u64);
             return;
         }
 
@@ -581,6 +675,7 @@ fn finish_capture_and_transcribe(app: AppHandle) {
         }
 
         let injection_text = final_text.clone();
+        let sent_enter = behavior.press_enter;
         let opts = InjectOptions {
             restore_clipboard: settings.restore_clipboard,
             type_text: behavior.type_text,
@@ -594,6 +689,10 @@ fn finish_capture_and_transcribe(app: AppHandle) {
 
         match outcome {
             InjectionOutcome::Pasted => {
+                if let Ok(mut g) = state.last_injected.lock() {
+                    // After Enter the message is already sent; there's nothing safe to delete.
+                    *g = (!sent_enter).then(|| (final_text.clone(), fg_ctx.exe_name.clone(), std::time::Instant::now()));
+                }
                 emit_status(
                     &app,
                     DictationStatusPayload {
@@ -1223,6 +1322,80 @@ fn play_chime(volume: u8) {
     sounds::play(Cue::Start, volume.min(100));
 }
 
+const REPO: &str = "sumitttt4/betterwispr-win";
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct UpdateInfo {
+    current: String,
+    latest: String,
+    url: String,
+    notes: String,
+}
+
+/// Parses "v1.2.3" / "1.2.3-beta" into comparable numbers (pre-release suffix ignored).
+fn parse_version(v: &str) -> Option<(u64, u64, u64)> {
+    let core = v.trim().trim_start_matches(['v', 'V']).split(['-', '+']).next()?;
+    let mut it = core.split('.').map(|p| p.parse::<u64>().ok());
+    Some((it.next()??, it.next().flatten().unwrap_or(0), it.next().flatten().unwrap_or(0)))
+}
+
+fn newer_release(current: &str, tag: &str) -> bool {
+    match (parse_version(current), parse_version(tag)) {
+        (Some(c), Some(t)) => t > c,
+        _ => false,
+    }
+}
+
+/// Checks the latest GitHub release. Returns None when up to date.
+#[tauri::command]
+async fn check_for_update() -> Result<Option<UpdateInfo>, String> {
+    let client = reqwest::Client::builder()
+        .user_agent(concat!("BetterWispr/", env!("CARGO_PKG_VERSION")))
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .get(format!("https://api.github.com/repos/{REPO}/releases/latest"))
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| format!("Couldn't reach GitHub: {e}"))?;
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None); // no releases yet
+    }
+    let json: serde_json::Value = resp.error_for_status().map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
+    let tag = json["tag_name"].as_str().unwrap_or_default();
+    let current = env!("CARGO_PKG_VERSION");
+    if !newer_release(current, tag) {
+        return Ok(None);
+    }
+    let url = json["html_url"]
+        .as_str()
+        .filter(|u| u.starts_with(&format!("https://github.com/{REPO}/")))
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("https://github.com/{REPO}/releases/latest"));
+    let notes: String = json["body"].as_str().unwrap_or_default().chars().take(600).collect();
+    Ok(Some(UpdateInfo { current: current.into(), latest: tag.trim_start_matches('v').into(), url, notes }))
+}
+
+/// Opens one of this project's GitHub pages in the default browser (nothing else is allowed).
+#[tauri::command]
+fn open_project_url(url: String) -> Result<(), String> {
+    if !url.starts_with(&format!("https://github.com/{REPO}/")) && url != format!("https://github.com/{REPO}") {
+        return Err("Only BetterWispr's GitHub pages can be opened.".into());
+    }
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer").arg(&url).spawn().map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(windows))]
+    {
+        std::process::Command::new("xdg-open").arg(&url).spawn().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn paste_last(app: AppHandle) {
     paste_last_dictation(app);
@@ -1238,6 +1411,15 @@ pub fn run() {
     env_logger::init();
 
     tauri::Builder::default()
+        // Must be first: a second launch just focuses the running app instead of
+        // starting another copy that would fight over the same global shortcut.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(main_win) = app.get_webview_window("main") {
+                let _ = main_win.show();
+                let _ = main_win.unminimize();
+                let _ = main_win.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -1381,6 +1563,9 @@ pub fn run() {
             import_backup,
             paste_last,
             play_chime,
+            check_for_update,
+            diagnostics_report,
+            open_project_url,
             start_mic_test,
             stop_mic_test,
         ])
@@ -1414,6 +1599,23 @@ mod tests {
         // Older backups without lists still load.
         let minimal = format!(r#"{{"format":"{BACKUP_FORMAT}","version":1,"exportedAt":"x","settings":{{}}}}"#);
         assert!(serde_json::from_str::<BackupData>(&minimal).is_ok());
+    }
+
+    #[test]
+    fn scratch_commands() {
+        assert!(is_scratch_command("Scratch that."));
+        assert!(is_scratch_command("  delete that! "));
+        assert!(!is_scratch_command("please scratch that idea from the doc"));
+    }
+
+    #[test]
+    fn release_versions_compare() {
+        assert!(newer_release("0.1.0", "v0.2.0"));
+        assert!(newer_release("0.1.0", "v0.1.1"));
+        assert!(!newer_release("0.1.0", "v0.1.0"));
+        assert!(!newer_release("0.2.0", "v0.1.9"));
+        assert!(newer_release("0.9.0", "1.0.0-beta"));
+        assert!(!newer_release("0.1.0", "nightly"));
     }
 
     #[test]
