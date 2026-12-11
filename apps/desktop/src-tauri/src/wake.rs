@@ -569,7 +569,8 @@ mod tests {
     fn detects_phrase_in_wav() {
         let env = |k: &str| std::env::var(k).unwrap_or_default();
         let bytes = std::fs::read(env("BETTERWISPR_KWS_WAV")).unwrap();
-        let samples: Vec<f32> = bytes[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+        let data = bytes.windows(4).position(|w| w == b"data").expect("no data chunk") + 8;
+        let samples: Vec<f32> = bytes[data..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
         let mut s = Spotter::new(
             Path::new(&env("BETTERWISPR_KWS_RUNTIME")),
             Path::new(&env("BETTERWISPR_KWS_MODEL")),

@@ -113,6 +113,20 @@ jobs:
         working-directory: apps/desktop
         run: npx tauri build
 
+      # Runs the real wake word model through the bundled Windows DLLs on synthetic speech.
+      - name: Wake word detects its phrase and ignores ordinary speech
+        working-directory: apps/desktop/src-tauri
+        shell: bash
+        env:
+          BETTERWISPR_KWS_RUNTIME: ${{ github.workspace }}/apps/desktop/src-tauri/runtimes/sherpa-onnx
+          BETTERWISPR_KWS_MODEL: ${{ github.workspace }}/apps/desktop/src-tauri/runtimes/kws
+          BETTERWISPR_KWS_PHRASE: Hey Wispr
+        run: |
+          BETTERWISPR_KWS_WAV=tests/fixtures/hey-wispr.wav BETTERWISPR_KWS_EXPECT="HEY WHISPER" \
+            cargo test --release --lib wake::tests::detects_phrase_in_wav -- --ignored --exact
+          BETTERWISPR_KWS_WAV=tests/fixtures/no-wake-word.wav BETTERWISPR_KWS_EXPECT="" \
+            cargo test --release --lib wake::tests::detects_phrase_in_wav -- --ignored --exact
+
       - name: Smoke test (starts, stays up, single instance)
         working-directory: apps/desktop/src-tauri/target/release
         shell: pwsh
