@@ -1,5 +1,21 @@
 @import "tailwindcss";
 
+/* Liberation Serif (SIL OFL 1.1), self-hosted and subset to Latin. Headline face, regular weight. */
+@font-face {
+  font-family: "Liberation Serif";
+  src: url("/fonts/LiberationSerif-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Liberation Serif";
+  src: url("/fonts/LiberationSerif-Italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
 @theme inline {
   --color-canvas: var(--site-canvas);
   --color-canvas-2: var(--site-canvas-2);
@@ -15,7 +31,7 @@
   --color-cobalt: #4f7cff;
 
   --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-serif: var(--font-geist-serif), Georgia, "Times New Roman", serif;
+  --font-serif: "Liberation Serif", "Times New Roman", Georgia, serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
@@ -73,6 +89,8 @@ body {
 
 .font-display {
   font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.015em;
 }
 
 .font-mono-code {

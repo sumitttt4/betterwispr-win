@@ -65,7 +65,7 @@ export function SetupAndFaq() {
               <h2 className="font-display text-[38px] md:text-[46px] leading-[1.06] text-fg mt-3">
                 One shortcut.
                 <br />
-                Your everyday apps.
+                <span className="text-muted">Your everyday apps.</span>
               </h2>
             </div>
 
@@ -100,7 +100,7 @@ export function SetupAndFaq() {
                 Before you download
               </p>
               <h2 className="font-display text-[38px] md:text-[46px] leading-[1.06] text-fg mt-3">
-                A few good questions.
+                A few good <span className="text-muted">questions.</span>
               </h2>
             </div>
 

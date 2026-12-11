@@ -107,7 +107,7 @@ export function BentoFeatures() {
             Built for Windows
           </p>
           <h2 className="font-display text-[40px] md:text-[50px] leading-[1.06] text-fg">
-            Speak in any app. BetterWispr handles the rest.
+            Speak in any app. <span className="text-muted">BetterWispr handles the rest.</span>
           </h2>
         </div>
 

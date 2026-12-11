@@ -54,7 +54,7 @@ export function IndicatorStyles() {
               New · Notch mode
             </p>
             <h2 className="font-display text-[40px] md:text-[50px] leading-[1.06] text-fg">
-              A notch for Windows.
+              A notch <span className="text-muted">for Windows.</span>
             </h2>
           </div>
           <p className="text-[15px] leading-relaxed text-muted md:pb-2">

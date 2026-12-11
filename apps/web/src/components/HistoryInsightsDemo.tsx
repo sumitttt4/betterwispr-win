@@ -45,7 +45,7 @@ export function HistoryInsightsDemo() {
             History &amp; Insights
           </p>
           <h2 className="font-display text-[40px] md:text-[50px] leading-[1.06] text-fg">
-            Every dictation saved locally. One click to restore the original.
+            Every dictation saved locally. <span className="text-muted">One click to restore the original.</span>
           </h2>
         </div>
 
