@@ -16,6 +16,7 @@ import { SpeedRace } from "@/components/SpeedRace";
 import { BentoFeatures } from "@/components/BentoFeatures";
 import { HistoryInsightsDemo } from "@/components/HistoryInsightsDemo";
 import { SetupAndFaq } from "@/components/SetupAndFaq";
+import { ControlsShowcase } from "@/components/ControlsShowcase";
 import { CatMark } from "@/components/CatMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -54,6 +55,9 @@ export default function HomePage() {
             </a>
             <a href="#features" className="hover:text-fg transition-colors">
               Features
+            </a>
+            <a href="#controls" className="hover:text-fg transition-colors">
+              Controls
             </a>
             <a href="#history" className="hover:text-fg transition-colors">
               History
@@ -181,6 +185,7 @@ export default function HomePage() {
         <IndicatorStyles />
         <SpeedRace />
         <BentoFeatures />
+        <ControlsShowcase />
         <HistoryInsightsDemo />
         <SetupAndFaq />
 
