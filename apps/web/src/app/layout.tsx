@@ -18,9 +18,18 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`dark ${GeistSans.variable} ${GeistSerif.variable} ${GeistMono.variable}`}
     >
-      <body className="min-h-screen bg-[#09090B] text-[#F5F6FA] antialiased selection:bg-[#4F7CFF]/30 selection:text-white">
+      <head>
+        {/* Set the theme before paint: saved choice, else the OS preference. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var t=localStorage.getItem("bw-site-theme");if(!t)t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.classList.toggle("light",t==="light");document.documentElement.classList.toggle("dark",t!=="light")}catch(e){}`,
+          }}
+        />
+      </head>
+      <body className="min-h-screen bg-canvas text-fg antialiased selection:bg-[#4F7CFF]/30 selection:text-white">
         {children}
       </body>
     </html>

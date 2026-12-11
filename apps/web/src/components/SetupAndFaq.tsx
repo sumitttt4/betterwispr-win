@@ -55,14 +55,14 @@ export function SetupAndFaq() {
   return (
     <>
       {/* 3-Step Guide (Editorial 1fr / 2fr split inspired by betterwispr.com) */}
-      <section id="how-it-works" className="py-20 border-t border-white/[0.08]">
+      <section id="how-it-works" className="py-20 border-t border-fg/[0.08]">
         <div className="max-w-[1040px] mx-auto px-6">
           <div className="grid gap-10 md:grid-cols-[1fr_2fr]">
             <div>
-              <p className="font-mono-code text-[11.5px] uppercase tracking-wider text-[#969BB0]">
+              <p className="font-mono-code text-[11.5px] uppercase tracking-wider text-muted">
                 From thought to text
               </p>
-              <h2 className="font-display text-[38px] md:text-[46px] leading-[1.06] text-[#F5F6FA] mt-3">
+              <h2 className="font-display text-[38px] md:text-[46px] leading-[1.06] text-fg mt-3">
                 One shortcut.
                 <br />
                 Your everyday apps.
@@ -73,16 +73,16 @@ export function SetupAndFaq() {
               {STEPS.map((step) => (
                 <li
                   key={step.num}
-                  className="bg-[#111218] border border-white/[0.08] rounded-2xl p-5 flex flex-col justify-between"
+                  className="bg-surface border border-fg/[0.08] rounded-2xl p-5 flex flex-col justify-between"
                 >
-                  <span className="font-mono-code text-[11.5px] px-2 py-0.5 rounded bg-[#09090B] border border-white/[0.08] text-[#F5F6FA] w-fit">
+                  <span className="font-mono-code text-[11.5px] px-2 py-0.5 rounded bg-canvas border border-fg/[0.08] text-fg w-fit">
                     {step.num}
                   </span>
                   <div className="mt-6">
-                    <h3 className="text-[16px] font-semibold text-[#F5F6FA] whitespace-nowrap mb-2">
+                    <h3 className="text-[16px] font-semibold text-fg whitespace-nowrap mb-2">
                       {step.title}
                     </h3>
-                    <p className="text-[13px] leading-relaxed text-[#969BB0]">{step.body}</p>
+                    <p className="text-[13px] leading-relaxed text-muted">{step.body}</p>
                   </div>
                 </li>
               ))}
@@ -92,19 +92,19 @@ export function SetupAndFaq() {
       </section>
 
       {/* FAQ Accordion (Editorial 1fr / 2fr split) */}
-      <section id="faq" className="py-20 border-t border-white/[0.08]">
+      <section id="faq" className="py-20 border-t border-fg/[0.08]">
         <div className="max-w-[1040px] mx-auto px-6">
           <div className="grid gap-10 md:grid-cols-[1fr_2fr]">
             <div>
-              <p className="font-mono-code text-[11.5px] uppercase tracking-wider text-[#969BB0]">
+              <p className="font-mono-code text-[11.5px] uppercase tracking-wider text-muted">
                 Before you download
               </p>
-              <h2 className="font-display text-[38px] md:text-[46px] leading-[1.06] text-[#F5F6FA] mt-3">
+              <h2 className="font-display text-[38px] md:text-[46px] leading-[1.06] text-fg mt-3">
                 A few good questions.
               </h2>
             </div>
 
-            <div className="border-t border-white/[0.08] divide-y divide-white/[0.08]">
+            <div className="border-t border-fg/[0.08] divide-y divide-fg/[0.08]">
               {FAQS.map((item, idx) => {
                 const isOpen = openIdx === idx;
                 return (
@@ -115,12 +115,12 @@ export function SetupAndFaq() {
                       className="w-full py-5 text-left flex items-center justify-between gap-4 cursor-pointer group"
                       aria-expanded={isOpen}
                     >
-                      <span className="text-[15.5px] font-medium text-[#F5F6FA] group-hover:text-white transition-colors">
+                      <span className="text-[15.5px] font-medium text-fg group-hover:text-fg transition-colors">
                         {item.q}
                       </span>
                       <ChevronDown
-                        className={`h-4 w-4 text-[#969BB0] shrink-0 transition-transform duration-200 ${
-                          isOpen ? "rotate-180 text-[#F5F6FA]" : ""
+                        className={`h-4 w-4 text-muted shrink-0 transition-transform duration-200 ${
+                          isOpen ? "rotate-180 text-fg" : ""
                         }`}
                       />
                     </button>
@@ -133,7 +133,7 @@ export function SetupAndFaq() {
                           transition={{ duration: 0.18 }}
                           className="overflow-hidden"
                         >
-                          <p className="pb-5 text-[14px] leading-relaxed text-[#969BB0]">
+                          <p className="pb-5 text-[14px] leading-relaxed text-muted">
                             {item.a}
                           </p>
                         </motion.div>
