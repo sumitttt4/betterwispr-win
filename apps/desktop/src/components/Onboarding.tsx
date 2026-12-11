@@ -11,7 +11,9 @@ import type {
 } from "../types";
 import { formatShortcut } from "../customization";
 import { lookFromSettings } from "./Capsule";
-import { AppearancePicker, Field, OverlayPreview, ShortcutRecorder, Toggle } from "./Customize";
+import { CatMark } from "./CatMark";
+import { AppThemePicker, AppearancePicker, Field, OverlayPreview, ShortcutRecorder, Toggle } from "./Customize";
+import { applyAppTheme } from "../theme";
 
 interface OnboardingProps {
   settings: AppSettings;
@@ -32,6 +34,9 @@ export function Onboarding({ settings, models, onComplete, onModelsChanged }: On
   const [error, setError] = useState<string | null>(null);
 
   const patch = (p: Partial<AppSettings>) => setDraft((d) => ({ ...d, ...p }));
+
+  // Preview the chosen app theme immediately while setting up.
+  useEffect(() => applyAppTheme(draft.appTheme ?? "system"), [draft.appTheme]);
 
   /** Persist the draft so the real hotkey/overlay update live; stays on the step on failure. */
   async function persist(extra: Partial<AppSettings> = {}): Promise<AppSettings | null> {
@@ -65,21 +70,15 @@ export function Onboarding({ settings, models, onComplete, onModelsChanged }: On
   }
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-6">
-      <div className="w-full max-w-[660px] bg-white border border-[#E5E7EB] rounded-2xl shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+    <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
+      <div className="w-full max-w-[660px] bg-surface border border-line rounded-2xl shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
         {/* header */}
         <div className="flex items-center justify-between px-8 pt-7">
           <div className="flex items-center gap-2.5">
-            <div className="h-7 w-7 rounded-lg bg-[#111111] flex items-center justify-center">
-              <div className="flex items-center gap-[2px]">
-                <span className="w-[2px] h-2 bg-white rounded-full" />
-                <span className="w-[2px] h-3.5 bg-white rounded-full" />
-                <span className="w-[2px] h-2.5 bg-white rounded-full" />
-              </div>
-            </div>
-            <span className="text-[15px] font-semibold tracking-tight text-[#111111]">BetterWispr</span>
+            <CatMark size={28} />
+            <span className="text-[15px] font-semibold tracking-tight text-ink">BetterWispr</span>
           </div>
-          <span className="font-mono-code text-[11px] text-[#6B7280]">
+          <span className="font-mono-code text-[11px] text-muted">
             {String(step + 1).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")} · {STEPS[step]}
           </span>
         </div>
@@ -88,7 +87,7 @@ export function Onboarding({ settings, models, onComplete, onModelsChanged }: On
             <span
               key={i}
               className="h-1 flex-1 rounded-full transition-colors duration-300"
-              style={{ backgroundColor: i <= step ? "#111111" : "#E5E7EB" }}
+              style={{ backgroundColor: i <= step ? "var(--color-ink)" : "var(--color-line)" }}
             />
           ))}
         </div>
@@ -105,15 +104,15 @@ export function Onboarding({ settings, models, onComplete, onModelsChanged }: On
         </div>
 
         {error && (
-          <div className="mx-8 mb-2 text-[12.5px] text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2">
+          <div className="mx-8 mb-2 text-[12.5px] text-danger bg-danger-bg border border-danger-line rounded-lg px-3 py-2">
             {error}
           </div>
         )}
 
         {/* footer nav */}
-        <div className="flex items-center justify-between px-8 py-5 border-t border-[#F3F4F6]">
+        <div className="flex items-center justify-between px-8 py-5 border-t border-subtle">
           {step === 0 ? (
-            <button type="button" onClick={skipAll} className="text-[13px] text-[#6B7280] hover:text-[#111111]">
+            <button type="button" onClick={skipAll} className="text-[13px] text-muted hover:text-ink">
               Skip setup, use defaults
             </button>
           ) : (
@@ -123,7 +122,7 @@ export function Onboarding({ settings, models, onComplete, onModelsChanged }: On
                 setError(null);
                 setStep((s) => (s - 1) as StepIndex);
               }}
-              className="inline-flex items-center gap-1.5 text-[13px] text-[#6B7280] hover:text-[#111111]"
+              className="inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back
@@ -133,7 +132,7 @@ export function Onboarding({ settings, models, onComplete, onModelsChanged }: On
             type="button"
             onClick={next}
             disabled={saving}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#111111] text-white text-[13.5px] font-medium hover:bg-[#262626] disabled:opacity-60"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-ink text-on-ink text-[13.5px] font-medium hover:bg-ink-hover disabled:opacity-60"
           >
             {step === 0 ? "Let's set it up" : step === STEPS.length - 1 ? "Finish & open BetterWispr" : "Continue"}
             {step === STEPS.length - 1 ? <Check className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
@@ -149,8 +148,8 @@ type StepProps = { draft: AppSettings; patch: (p: Partial<AppSettings>) => void 
 function StepTitle({ title, sub }: { title: React.ReactNode; sub: string }) {
   return (
     <div className="mb-6">
-      <h1 className="font-display text-[32px] leading-[1.1] text-[#111111]">{title}</h1>
-      <p className="text-[14px] text-[#6B7280] mt-2 max-w-[520px]">{sub}</p>
+      <h1 className="font-display text-[32px] leading-[1.1] text-ink">{title}</h1>
+      <p className="text-[14px] text-muted mt-2 max-w-[520px]">{sub}</p>
     </div>
   );
 }
@@ -174,12 +173,12 @@ function WelcomeStep({ accent, pet }: { accent: string; pet: string }) {
           ["Your look", "Notch or capsule, any color, a pet."],
           ["Your voice", "Pick how much cleanup you want."],
         ].map(([t, d]) => (
-          <li key={t} className="p-3.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA]">
-            <div className="flex items-center gap-2 text-[13px] font-medium text-[#111111]">
+          <li key={t} className="p-3.5 rounded-xl border border-line bg-canvas">
+            <div className="flex items-center gap-2 text-[13px] font-medium text-ink">
               <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} />
               {t}
             </div>
-            <div className="text-[12px] text-[#6B7280] mt-0.5">{d}</div>
+            <div className="text-[12px] text-muted mt-0.5">{d}</div>
           </li>
         ))}
       </ul>
@@ -245,7 +244,7 @@ function MicStep({ device, onDevice }: { device: string; onDevice: (d: string) =
             setPeak(0);
             onDevice(e.target.value);
           }}
-          className="w-full h-10 px-3 rounded-lg bg-[#FAFAFA] border border-[#E5E7EB] text-[13.5px] focus:outline-none focus:border-[#111111]"
+          className="w-full h-10 px-3 rounded-lg bg-canvas border border-line text-[13.5px] focus:outline-none focus:border-ink"
         >
           <option value="default">System default microphone</option>
           {devices.map((d) => (
@@ -256,7 +255,7 @@ function MicStep({ device, onDevice }: { device: string; onDevice: (d: string) =
         </select>
       </Field>
 
-      <div className="mt-4 p-4 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB]">
+      <div className="mt-4 p-4 rounded-xl bg-canvas border border-line">
         <div className="flex items-center justify-between gap-4">
           <button
             type="button"
@@ -265,7 +264,7 @@ function MicStep({ device, onDevice }: { device: string; onDevice: (d: string) =
               setActive((v) => !v);
             }}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium border transition-colors ${
-              active ? "bg-[#111111] text-white border-[#111111]" : "bg-white text-[#111111] border-[#E5E7EB] hover:border-[#111111]"
+              active ? "bg-ink text-on-ink border-ink" : "bg-surface text-ink border-line hover:border-ink"
             }`}
           >
             <Mic className="h-3.5 w-3.5" />
@@ -276,22 +275,22 @@ function MicStep({ device, onDevice }: { device: string; onDevice: (d: string) =
               <span
                 key={i}
                 className="w-[4px] rounded-full transition-[height] duration-75"
-                style={{ height: `${Math.round(6 + b * 30)}px`, backgroundColor: active ? "#111111" : "#D1D5DB", opacity: 0.35 + b * 0.65 }}
+                style={{ height: `${Math.round(6 + b * 30)}px`, backgroundColor: active ? "var(--color-ink)" : "var(--color-line-strong)", opacity: 0.35 + b * 0.65 }}
               />
             ))}
           </div>
         </div>
         <div className="mt-3 text-[12.5px]">
-          {!active && !heard && <span className="text-[#6B7280]">Click Test microphone and say “testing, one two three”.</span>}
-          {active && !heard && <span className="text-[#6B7280]">Listening… speak normally.</span>}
+          {!active && !heard && <span className="text-muted">Click Test microphone and say “testing, one two three”.</span>}
+          {active && !heard && <span className="text-muted">Listening… speak normally.</span>}
           {heard && (
-            <span className="inline-flex items-center gap-1.5 text-[#047857] font-medium">
+            <span className="inline-flex items-center gap-1.5 text-success font-medium">
               <Check className="h-3.5 w-3.5" /> Sounds great, we can hear you.
             </span>
           )}
         </div>
       </div>
-      {micError && <p className="mt-3 text-[12.5px] text-[#B91C1C]">{micError}</p>}
+      {micError && <p className="mt-3 text-[12.5px] text-danger">{micError}</p>}
     </div>
   );
 }
@@ -344,38 +343,38 @@ function ModelStep({
           const selected = !byok && draft.activeModelId === m.id;
           const pct = progress[m.id];
           return (
-            <div key={m.id} className={`p-4 rounded-xl border transition-colors ${selected ? "border-[#111111] bg-[#FAFAFA]" : "border-[#E5E7EB]"}`}>
+            <div key={m.id} className={`p-4 rounded-xl border transition-colors ${selected ? "border-ink bg-canvas" : "border-line"}`}>
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-[14px] font-semibold text-[#111111]">{m.name}</span>
+                    <span className="text-[14px] font-semibold text-ink">{m.name}</span>
                     {m.recommended && (
-                      <span className="font-mono-code text-[10px] px-1.5 py-0.5 rounded bg-white border border-[#E5E7EB]">Recommended</span>
+                      <span className="font-mono-code text-[10px] px-1.5 py-0.5 rounded bg-surface border border-line">Recommended</span>
                     )}
                   </div>
-                  <p className="text-[12.5px] text-[#6B7280] mt-0.5">{m.description}</p>
-                  <p className="font-mono-code text-[11px] text-[#9CA3AF] mt-1.5">
+                  <p className="text-[12.5px] text-muted mt-0.5">{m.description}</p>
+                  <p className="font-mono-code text-[11px] text-faint mt-1.5">
                     {m.diskSizeMb} MB · {m.languages} · {m.streamingPartials ? "live captions" : "fast batch"}
                   </p>
                 </div>
                 <div className="shrink-0">
                   {pct !== undefined ? (
                     <div className="w-[120px]">
-                      <div className="text-right font-mono-code text-[11px] text-[#6B7280] mb-1">{pct}%</div>
-                      <div className="h-1.5 rounded-full bg-[#E5E7EB] overflow-hidden">
-                        <div className="h-full bg-[#111111] transition-all" style={{ width: `${pct}%` }} />
+                      <div className="text-right font-mono-code text-[11px] text-muted mb-1">{pct}%</div>
+                      <div className="h-1.5 rounded-full bg-line overflow-hidden">
+                        <div className="h-full bg-ink transition-all" style={{ width: `${pct}%` }} />
                       </div>
                     </div>
                   ) : m.installed ? (
                     selected ? (
-                      <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#111111]">
+                      <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-ink">
                         <Check className="h-3.5 w-3.5" /> Selected
                       </span>
                     ) : (
                       <button
                         type="button"
                         onClick={() => choose(m.id)}
-                        className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] text-[12.5px] font-medium hover:border-[#111111]"
+                        className="px-3 py-1.5 rounded-lg border border-line text-[12.5px] font-medium hover:border-ink"
                       >
                         Use this
                       </button>
@@ -384,7 +383,7 @@ function ModelStep({
                     <button
                       type="button"
                       onClick={() => download(m.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#111111] text-white text-[12.5px] font-medium hover:bg-[#262626]"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ink text-on-ink text-[12.5px] font-medium hover:bg-ink-hover"
                     >
                       <Download className="h-3.5 w-3.5" /> Download
                     </button>
@@ -392,23 +391,23 @@ function ModelStep({
                 </div>
               </div>
               {m.installed && m.runtimeReady === false && (
-                <p className="mt-2.5 flex items-start gap-1.5 text-[12px] text-[#B45309]">
+                <p className="mt-2.5 flex items-start gap-1.5 text-[12px] text-warn">
                   <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                   The speech runtime for this engine is missing from this install. Reinstall BetterWispr to restore it.
                 </p>
               )}
-              {errors[m.id] && <p className="mt-2 text-[12px] text-[#B91C1C]">Download failed: {errors[m.id]}</p>}
+              {errors[m.id] && <p className="mt-2 text-[12px] text-danger">Download failed: {errors[m.id]}</p>}
             </div>
           );
         })}
 
-        <div className={`p-4 rounded-xl border ${byok ? "border-[#111111] bg-[#FAFAFA]" : "border-dashed border-[#D1D5DB]"}`}>
+        <div className={`p-4 rounded-xl border ${byok ? "border-ink bg-canvas" : "border-dashed border-line-strong"}`}>
           <div className="flex items-center justify-between gap-4">
             <span className="flex items-center gap-2.5">
-              <Cloud className="h-4 w-4 text-[#6B7280]" />
+              <Cloud className="h-4 w-4 text-muted" />
               <span>
-                <span className="block text-[13.5px] font-medium text-[#111111]">Use my own cloud API key instead</span>
-                <span className="block text-[12px] text-[#6B7280]">OpenAI-compatible, Sarvam AI or Smallest AI. Audio is sent to that provider.</span>
+                <span className="block text-[13.5px] font-medium text-ink">Use my own cloud API key instead</span>
+                <span className="block text-[12px] text-muted">OpenAI-compatible, Sarvam AI or Smallest AI. Audio is sent to that provider.</span>
               </span>
             </span>
             <Toggle checked={byok} onChange={(v) => patch({ byok: { ...draft.byok, enabled: v } })} label="Use cloud API key" />
@@ -428,7 +427,7 @@ function ModelStep({
                           : "https://api.openai.com/v1/audio/transcriptions";
                     patch({ byok: { ...draft.byok, provider, endpoint } });
                   }}
-                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E5E7EB] text-[13px]"
+                  className="w-full h-9 px-3 rounded-lg bg-surface border border-line text-[13px]"
                 >
                   <option value="openai">OpenAI-compatible</option>
                   <option value="sarvam">Sarvam AI</option>
@@ -441,7 +440,7 @@ function ModelStep({
                   value={draft.byok.apiKey}
                   onChange={(e) => patch({ byok: { ...draft.byok, apiKey: e.target.value } })}
                   placeholder="Paste your key"
-                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E5E7EB] font-mono-code text-[12px]"
+                  className="w-full h-9 px-3 rounded-lg bg-surface border border-line font-mono-code text-[12px]"
                 />
               </Field>
             </div>
@@ -476,11 +475,11 @@ function ShortcutStep({ draft, patch }: StepProps) {
                 aria-pressed={draft.triggerMode === o.id}
                 onClick={() => patch({ triggerMode: o.id })}
                 className={`text-left p-3.5 rounded-xl border transition-colors ${
-                  draft.triggerMode === o.id ? "border-[#111111] bg-[#FAFAFA]" : "border-[#E5E7EB] hover:border-[#D1D5DB]"
+                  draft.triggerMode === o.id ? "border-ink bg-canvas" : "border-line hover:border-line-strong"
                 }`}
               >
-                <div className="text-[13px] font-medium text-[#111111]">{o.title}</div>
-                <div className="text-[12px] text-[#6B7280] mt-0.5 leading-snug">{o.desc}</div>
+                <div className="text-[13px] font-medium text-ink">{o.title}</div>
+                <div className="text-[12px] text-muted mt-0.5 leading-snug">{o.desc}</div>
               </button>
             ))}
           </div>
@@ -497,6 +496,11 @@ function LookStep({ draft, patch }: StepProps) {
   return (
     <div>
       <StepTitle title="Make it yours" sub="Choose where the indicator lives, its color, and a little buddy to keep you company." />
+      <div className="mb-4">
+        <Field label="App theme">
+          <AppThemePicker value={draft.appTheme} onChange={(appTheme) => patch({ appTheme })} />
+        </Field>
+      </div>
       <OverlayPreview look={look} shortcut={draft.shortcut} compact />
       <div className="mt-5">
         <AppearancePicker look={look} onChange={(p) => patch(p)} />
@@ -542,11 +546,11 @@ function WritingStep({ draft, patch }: StepProps) {
             aria-pressed={draft.cleanupMode === o.id}
             onClick={() => patch({ cleanupMode: o.id })}
             className={`text-left p-3 rounded-xl border transition-colors ${
-              draft.cleanupMode === o.id ? "border-[#111111] bg-[#FAFAFA]" : "border-[#E5E7EB] hover:border-[#D1D5DB]"
+              draft.cleanupMode === o.id ? "border-ink bg-canvas" : "border-line hover:border-line-strong"
             }`}
           >
-            <div className="text-[13px] font-medium text-[#111111]">{o.title}</div>
-            <div className="text-[11.5px] text-[#6B7280] mt-0.5 leading-snug">{o.desc}</div>
+            <div className="text-[13px] font-medium text-ink">{o.title}</div>
+            <div className="text-[11.5px] text-muted mt-0.5 leading-snug">{o.desc}</div>
           </button>
         ))}
       </div>
@@ -557,12 +561,12 @@ function WritingStep({ draft, patch }: StepProps) {
             value={raw}
             onChange={(e) => setRaw(e.target.value)}
             rows={2}
-            className="w-full p-3 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB] text-[13px] text-[#6B7280] focus:outline-none focus:border-[#111111] resize-none"
+            className="w-full p-3 rounded-xl bg-canvas border border-line text-[13px] text-muted focus:outline-none focus:border-ink resize-none"
           />
         </Field>
         <Field label="What gets pasted">
-          <div className="min-h-[52px] p-3 rounded-xl bg-white border border-[#111111]/15 text-[13.5px] text-[#111111] flex items-start gap-2">
-            <Sparkles className="h-3.5 w-3.5 mt-0.5 shrink-0 text-[#9CA3AF]" />
+          <div className="min-h-[52px] p-3 rounded-xl bg-surface border border-ink/15 text-[13.5px] text-ink flex items-start gap-2">
+            <Sparkles className="h-3.5 w-3.5 mt-0.5 shrink-0 text-faint" />
             <span>{clean || "…"}</span>
           </div>
         </Field>
@@ -583,12 +587,12 @@ function StartupStep({ draft, patch }: StepProps) {
   return (
     <div>
       <StepTitle title="A few last preferences" sub="All of these can be changed later in Settings." />
-      <div className="divide-y divide-[#F3F4F6] border border-[#E5E7EB] rounded-xl">
+      <div className="divide-y divide-subtle border border-line rounded-xl">
         {rows.map((r) => (
           <div key={r.key} className="flex items-center justify-between gap-4 p-4">
             <span>
-              <span className="block text-[13.5px] font-medium text-[#111111]">{r.title}</span>
-              <span className="block text-[12px] text-[#6B7280]">{r.desc}</span>
+              <span className="block text-[13.5px] font-medium text-ink">{r.title}</span>
+              <span className="block text-[12px] text-muted">{r.desc}</span>
             </span>
             <Toggle checked={draft[r.key]} onChange={(v) => patch({ [r.key]: v })} label={r.title} />
           </div>
@@ -649,7 +653,7 @@ function TryStep({ draft }: { draft: AppSettings }) {
         title={
           <>
             {hold ? "Hold" : "Press"}{" "}
-            <span className="font-mono-code text-[22px] px-2 py-0.5 rounded-md bg-[#FAFAFA] border border-[#E5E7EB] align-middle">{shortcut}</span>{" "}
+            <span className="font-mono-code text-[22px] px-2 py-0.5 rounded-md bg-canvas border border-line align-middle">{shortcut}</span>{" "}
             and say hi
           </>
         }
@@ -665,28 +669,28 @@ function TryStep({ draft }: { draft: AppSettings }) {
         onChange={(e) => setText(e.target.value)}
         rows={4}
         placeholder="Your dictation will appear here…"
-        className="w-full p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB] text-[14px] text-[#111111] focus:outline-none focus:border-[#111111] resize-none"
+        className="w-full p-3.5 rounded-xl bg-canvas border border-line text-[14px] text-ink focus:outline-none focus:border-ink resize-none"
       />
       <div className="mt-3 flex items-center justify-between">
         <span
           className={`inline-flex items-center gap-2 text-[12.5px] ${
-            phase === "error" ? "text-[#B91C1C]" : phase === "pasted" ? "text-[#047857] font-medium" : "text-[#6B7280]"
+            phase === "error" ? "text-danger" : phase === "pasted" ? "text-success font-medium" : "text-muted"
           }`}
         >
           <span className={`text-[16px] leading-none pet ${petAnim}`}>{draft.pet || "•"}</span>
           {statusLabel[phase]}
         </span>
         {!isTauriRuntime() && (
-          <button type="button" onClick={simulate} className="text-[12.5px] underline underline-offset-4 text-[#6B7280] hover:text-[#111111]">
+          <button type="button" onClick={simulate} className="text-[12.5px] underline underline-offset-4 text-muted hover:text-ink">
             Simulate a dictation
           </button>
         )}
       </div>
       <div className="mt-6">
-        <div className="text-[12px] font-medium text-[#374151] mb-2">Handy things to say</div>
+        <div className="text-[12px] font-medium text-ink-soft mb-2">Handy things to say</div>
         <div className="flex flex-wrap gap-1.5">
           {["“comma”, “period”, “question mark”", "“new line” / “new paragraph”", "“scratch that” undoes the last bit"].map((t) => (
-            <span key={t} className="px-2.5 py-1 rounded-full bg-[#F3F4F6] text-[12px] text-[#374151]">
+            <span key={t} className="px-2.5 py-1 rounded-full bg-subtle text-[12px] text-ink-soft">
               {t}
             </span>
           ))}

@@ -16,6 +16,7 @@ import { SpeedRace } from "@/components/SpeedRace";
 import { BentoFeatures } from "@/components/BentoFeatures";
 import { HistoryInsightsDemo } from "@/components/HistoryInsightsDemo";
 import { SetupAndFaq } from "@/components/SetupAndFaq";
+import { CatMark } from "@/components/CatMark";
 
 export default function HomePage() {
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
@@ -31,14 +32,7 @@ export default function HomePage() {
       <header className="sticky top-0 z-40 bg-[#09090B]/80 backdrop-blur-md border-b border-white/[0.08]">
         <div className="max-w-[1040px] mx-auto px-6 h-14 flex items-center justify-between gap-4">
           <a href="#" className="flex items-center gap-2.5">
-            <div className="h-7 w-7 rounded-lg bg-[#F5F6FA] flex items-center justify-center relative">
-              <div className="flex items-center gap-[2px]">
-                <span className="w-[2px] h-2 bg-[#09090B] rounded-full" />
-                <span className="w-[2px] h-3.5 bg-[#09090B] rounded-full" />
-                <span className="w-[2px] h-2.5 bg-[#09090B] rounded-full" />
-              </div>
-              <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#10B981] border border-[#09090B]" />
-            </div>
+            <CatMark size={28} tone="light" />
             <span className="text-[15px] font-semibold tracking-tight text-[#F5F6FA]">
               BetterWispr
             </span>
@@ -231,6 +225,7 @@ export default function HomePage() {
 
           <div className="mt-24 flex flex-col gap-3 text-[13px] text-[#1B2380] max-w-[520px]">
             <div className="flex items-center gap-2">
+              <CatMark size={20} />
               <span className="font-semibold">BetterWispr for Windows</span>
               <span aria-hidden>·</span>
               <span>Apache License 2.0</span>

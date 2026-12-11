@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { api } from "./tauriApi";
+import { api, listenEvent } from "./tauriApi";
+import { applyAppTheme } from "./theme";
 import type { AppSettings, ModelDescriptor } from "./types";
 import { Capsule } from "./components/Capsule";
 import { Dashboard } from "./components/Dashboard";
@@ -20,13 +21,26 @@ export function App() {
     });
   }, [isCapsule]);
 
+  useEffect(() => {
+    if (isCapsule || !settings) return;
+    return applyAppTheme(settings.appTheme ?? "system");
+  }, [isCapsule, settings?.appTheme]);
+
+  // Keep in sync when settings change elsewhere (e.g. tray menu).
+  useEffect(() => {
+    if (isCapsule) return;
+    let unlisten: (() => void) | undefined;
+    listenEvent<AppSettings>("settings://updated", (s) => setSettings(s)).then((fn) => (unlisten = fn));
+    return () => unlisten?.();
+  }, [isCapsule]);
+
   if (isCapsule) {
     return <Capsule />;
   }
 
   if (!settings) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#FAFAFA] text-[#6B7280] text-[13px]">
+      <div className="h-screen w-screen flex items-center justify-center bg-canvas text-muted text-[13px]">
         Loading BetterWispr...
       </div>
     );

@@ -3,14 +3,46 @@
 @theme {
   --color-canvas: #fafafa;
   --color-surface: #ffffff;
-  --color-border: #e5e7eb;
+  --color-subtle: #f3f4f6;
+  --color-line: #e5e7eb;
+  --color-line-strong: #d1d5db;
   --color-ink: #111111;
+  --color-ink-hover: #262626;
+  --color-ink-soft: #374151;
+  --color-on-ink: #ffffff;
   --color-muted: #6b7280;
+  --color-faint: #9ca3af;
   --color-live: #10b981;
+  --color-danger: #b91c1c;
+  --color-danger-bg: #fef2f2;
+  --color-danger-line: #fecaca;
+  --color-warn: #b45309;
+  --color-success: #047857;
 
   --font-serif: "Instrument Serif", Georgia, serif;
   --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+/* Dark theme: same tokens, dark values. Toggled by .dark on <html> (Settings → Appearance). */
+html.dark {
+  color-scheme: dark;
+  --color-canvas: #0c0c0e;
+  --color-surface: #151518;
+  --color-subtle: #1e1e22;
+  --color-line: #2a2a30;
+  --color-line-strong: #3b3b43;
+  --color-ink: #f4f4f5;
+  --color-ink-hover: #d4d4d8;
+  --color-ink-soft: #d4d4d8;
+  --color-on-ink: #0c0c0e;
+  --color-muted: #a1a1aa;
+  --color-faint: #71717a;
+  --color-danger: #f87171;
+  --color-danger-bg: #2a1215;
+  --color-danger-line: #5b1f24;
+  --color-warn: #fbbf24;
+  --color-success: #34d399;
 }
 
 @layer base {
@@ -52,12 +84,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d4d4d8;
+  background: var(--color-line-strong);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #a1a1aa;
+  background: var(--color-faint);
 }
 
 /* ---------- Notch overlay (Dynamic-Island-style pill hanging from the top screen edge) ---------- */
