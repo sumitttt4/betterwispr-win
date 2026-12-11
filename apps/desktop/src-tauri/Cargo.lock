@@ -361,6 +361,7 @@ dependencies = [
  "enigo",
  "env_logger",
  "futures-util",
+ "libloading 0.8.9",
  "log",
  "once_cell",
  "regex",

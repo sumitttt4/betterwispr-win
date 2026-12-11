@@ -26,7 +26,7 @@ import { formatShortcut } from "../customization";
 import { lookFromSettings } from "./Capsule";
 import { CatMark } from "./CatMark";
 import { AppThemePicker, AppearancePicker, OverlayPreview, ShortcutRecorder, Toggle } from "./Customize";
-import { AppRulesSection, OutputSection, OverlayPlacement, PrivacySection, RecordingSection, ShortcutExtras } from "./SettingsControls";
+import { AppRulesSection, OutputSection, OverlayPlacement, PrivacySection, RecordingSection, ShortcutExtras, WakeWordSection } from "./SettingsControls";
 import type {
   UpdateInfo,
   AppSettings,
@@ -1193,6 +1193,8 @@ export function Dashboard({
               </div>
               <ShortcutExtras settings={settings} save={handleSaveSettings} />
             </section>
+
+            <WakeWordSection settings={settings} save={handleSaveSettings} />
 
             <RecordingSection settings={settings} save={handleSaveSettings} />
 

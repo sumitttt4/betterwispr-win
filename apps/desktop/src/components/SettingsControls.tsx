@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
-import { Download, Plus, Trash2, Upload, Volume2 } from "lucide-react";
-import { api } from "../tauriApi";
-import type { AppBehavior, AppSettings } from "../types";
+import { useEffect, useRef, useState } from "react";
+import { Download, Mic, Plus, Trash2, Upload, Volume2 } from "lucide-react";
+import { api, listenEvent } from "../tauriApi";
+import type { AppBehavior, AppSettings, WakeStatus } from "../types";
 import { Segmented, ShortcutRecorder, Toggle } from "./Customize";
 
 type Save = (patch: Partial<AppSettings>) => void | Promise<void>;
@@ -61,7 +61,7 @@ function Slider({
         onBlur={commit}
         className="flex-1 accent-ink"
       />
-      <span className="w-14 text-right font-mono-code text-[11.5px] text-ink-soft tabular-nums">{format(shown)}</span>
+      <span className="w-[72px] text-right font-mono-code text-[11.5px] text-ink-soft tabular-nums">{format(shown)}</span>
     </div>
   );
 }
@@ -87,6 +87,136 @@ export function ShortcutExtras({ settings, save }: { settings: AppSettings; save
         />
       </div>
     </>
+  );
+}
+
+// ------------------------------------------------------------------ Wake word
+
+const WAKE_SUGGESTIONS = ["Hey Wispr", "Hey Computer", "Okay Wispr", "Start dictation"];
+const SENSITIVITY_LABELS = ["Strict", "Careful", "Balanced", "Eager", "Max"];
+
+export function WakeWordSection({ settings, save }: { settings: AppSettings; save: Save }) {
+  const [phrase, setPhrase] = useState(settings.wakeWord);
+  const [status, setStatus] = useState<WakeStatus | null>(null);
+  const [heard, setHeard] = useState(false);
+  const heardTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => setPhrase(settings.wakeWord), [settings.wakeWord]);
+
+  // Re-read after a change (the listener also reports itself via wake://status once it's up).
+  useEffect(() => {
+    const t = window.setTimeout(() => api.getWakeStatus().then(setStatus).catch(() => {}), 400);
+    return () => window.clearTimeout(t);
+  }, [settings.wakeWordEnabled, settings.wakeWord, settings.wakeWordSensitivity]);
+
+  useEffect(() => {
+    let alive = true;
+    const offs: (() => void)[] = [];
+    api.getWakeStatus().then((s) => alive && setStatus(s));
+    listenEvent<WakeStatus>("wake://status", (s) => setStatus(s)).then((off) => (alive ? offs.push(off) : off()));
+    listenEvent<null>("wake://detected", () => {
+      setHeard(true);
+      window.clearTimeout(heardTimer.current);
+      heardTimer.current = window.setTimeout(() => setHeard(false), 2500);
+    }).then((off) => (alive ? offs.push(off) : off()));
+    return () => {
+      alive = false;
+      offs.forEach((off) => off());
+      window.clearTimeout(heardTimer.current);
+    };
+  }, []);
+
+  const commitPhrase = (value = phrase) => {
+    const clean = value.replace(/\s+/g, " ").trim();
+    if (clean && clean !== settings.wakeWord) save({ wakeWord: clean });
+    else setPhrase(settings.wakeWord);
+  };
+
+  const on = settings.wakeWordEnabled;
+  const shown = status && status.phrase === settings.wakeWord ? status : null;
+
+  return (
+    <section className={card}>
+      <div className="flex items-center justify-between gap-6">
+        <div className="min-w-0">
+          <h2 className="text-[14px] font-semibold">Wake word</h2>
+          <p className="text-[12px] text-muted">
+            Say your phrase, then talk. Dictation starts hands-free and stops when you pause. Runs on this PC; nothing is recorded or uploaded.
+          </p>
+        </div>
+        <Toggle checked={on} onChange={(v) => save({ wakeWordEnabled: v })} label="Wake word" />
+      </div>
+
+      <div className={on ? "space-y-4" : "space-y-4 opacity-50 pointer-events-none"} aria-disabled={!on}>
+        <div>
+          <label htmlFor="wake-phrase" className="text-[13px] font-medium">
+            Your wake phrase
+          </label>
+          <div className="text-[12px] text-muted mb-2">Any English words. Two or three words work best, like “Hey Wispr”.</div>
+          <input
+            id="wake-phrase"
+            value={phrase}
+            maxLength={60}
+            onChange={(e) => setPhrase(e.target.value)}
+            onBlur={() => commitPhrase()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+              if (e.key === "Escape") setPhrase(settings.wakeWord);
+            }}
+            className={`${select} w-full max-w-[340px]`}
+            placeholder="Hey Wispr"
+          />
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {WAKE_SUGGESTIONS.map((w) => (
+              <button
+                key={w}
+                type="button"
+                onClick={() => {
+                  setPhrase(w);
+                  commitPhrase(w);
+                }}
+                className={`px-2.5 py-1 rounded-full text-[12px] border transition-colors ${
+                  settings.wakeWord === w ? "border-ink text-ink" : "border-line text-ink-soft hover:border-ink"
+                }`}
+              >
+                {w}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <Row title="Sensitivity" desc="Turn it up if it misses you; down if it starts on its own.">
+          <Slider
+            value={settings.wakeWordSensitivity}
+            min={1}
+            max={5}
+            step={1}
+            onChange={(v) => save({ wakeWordSensitivity: v })}
+            format={(v) => SENSITIVITY_LABELS[v - 1] ?? String(v)}
+            label="Wake word sensitivity"
+          />
+        </Row>
+
+        <div className="flex items-start gap-2 text-[12.5px]" aria-live="polite">
+          {heard ? (
+            <span className="inline-flex items-center gap-1.5 text-success font-medium">
+              <Mic className="h-3.5 w-3.5" /> Heard “{settings.wakeWord}”. Go ahead and talk.
+            </span>
+          ) : shown?.error ? (
+            <span className="text-danger">{shown.error}</span>
+          ) : shown?.active ? (
+            <span className="inline-flex items-center gap-1.5 text-ink-soft">
+              <span className="h-2 w-2 rounded-full bg-success animate-pulse" /> Listening for “{settings.wakeWord}”
+            </span>
+          ) : on ? (
+            <span className="text-muted">Starting…</span>
+          ) : null}
+        </div>
+        <p className="text-[11.5px] text-faint">
+          While this is on, the microphone stays open, so Windows shows its microphone icon. Pause Shortcuts in the tray also pauses the wake word.
+        </p>
+      </div>
+    </section>
   );
 }
 

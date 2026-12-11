@@ -1,5 +1,6 @@
 import type {
   UpdateInfo,
+  WakeStatus,
   AppSettings,
   AppStyleRule,
   AppToneStyle,
@@ -65,6 +66,9 @@ let previewSettings: AppSettings = {
   cancelWithEscape: true,
   pasteLastShortcut: "",
   silenceAutoStopMs: 0,
+  wakeWordEnabled: false,
+  wakeWord: "Hey Wispr",
+  wakeWordSensitivity: 3,
   maxRecordingSecs: 300,
   soundCues: true,
   soundVolume: 40,
@@ -532,6 +536,11 @@ export const api = {
       o.start(ctx.currentTime + i * 0.06);
       o.stop(ctx.currentTime + i * 0.06 + 0.08);
     });
+  },
+
+  async getWakeStatus(): Promise<WakeStatus> {
+    if (isTauriRuntime()) return tauriInvoke("get_wake_status");
+    return { active: previewSettings.wakeWordEnabled, phrase: previewSettings.wakeWord, error: null };
   },
 
   async getShortcutsPaused(): Promise<boolean> {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { AppRulesSection, OutputSection, PrivacySection } from "../components/SettingsControls";
+import { AppRulesSection, OutputSection, PrivacySection, WakeWordSection } from "../components/SettingsControls";
 import { api } from "../tauriApi";
 import type { AppSettings } from "../types";
 
@@ -53,5 +53,28 @@ describe("PrivacySection", () => {
     render(<PrivacySection settings={{ ...(await baseSettings()), saveHistory: false }} save={vi.fn()} onImported={vi.fn()} />);
     expect(screen.queryByLabelText("History retention")).toBeNull();
     expect(screen.getByRole("switch", { name: "Check for updates" })).toBeTruthy();
+  });
+});
+
+describe("WakeWordSection", () => {
+  it("turns on and picks a suggested phrase", async () => {
+    const save = vi.fn();
+    const settings = await baseSettings();
+    const { rerender } = render(<WakeWordSection settings={settings} save={save} />);
+    fireEvent.click(screen.getByRole("switch", { name: "Wake word" }));
+    expect(save).toHaveBeenCalledWith({ wakeWordEnabled: true });
+    rerender(<WakeWordSection settings={{ ...settings, wakeWordEnabled: true }} save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "Hey Computer" }));
+    expect(save).toHaveBeenCalledWith({ wakeWord: "Hey Computer" });
+  });
+
+  it("saves a typed phrase on Enter, tidied", async () => {
+    const save = vi.fn();
+    render(<WakeWordSection settings={{ ...(await baseSettings()), wakeWordEnabled: true }} save={save} />);
+    const input = screen.getByLabelText("Your wake phrase");
+    fireEvent.change(input, { target: { value: "  ok   jarvis " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.blur(input);
+    expect(save).toHaveBeenCalledWith({ wakeWord: "ok jarvis" });
   });
 });

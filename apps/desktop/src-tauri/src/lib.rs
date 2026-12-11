@@ -6,6 +6,7 @@ pub mod meeting;
 pub mod sounds;
 pub mod storage;
 pub mod transcribe;
+pub mod wake;
 
 use audio::{AudioCaptureHandle, AudioDeviceInfo};
 use chrono::Utc;
@@ -68,6 +69,18 @@ pub struct AppState {
     pub recent_issues: Mutex<std::collections::VecDeque<String>>,
     /// Increments per recording so a stale auto-stop timer can't end a newer one.
     pub capture_seq: AtomicU64,
+    /// Hands-free wake word listener, when turned on.
+    pub wake: Mutex<Option<wake::WakeListener>>,
+    pub wake_status: Mutex<WakeStatus>,
+}
+
+/// What the wake word is doing, for Settings.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WakeStatus {
+    pub active: bool,
+    pub phrase: String,
+    pub error: Option<String>,
 }
 
 impl AppState {
@@ -95,6 +108,8 @@ impl AppState {
             last_injected: Mutex::new(None),
             recent_issues: Mutex::new(std::collections::VecDeque::new()),
             capture_seq: AtomicU64::new(0),
+            wake: Mutex::new(None),
+            wake_status: Mutex::new(WakeStatus::default()),
         }
     }
 }
@@ -292,6 +307,14 @@ fn diagnostics_report(state: State<'_, AppState>) -> String {
     out.push_str(&format!("BetterWispr {}\n", env!("CARGO_PKG_VERSION")));
     out.push_str(&format!("OS: {} {}\n", std::env::consts::OS, std::env::consts::ARCH));
     out.push_str(&format!("Runtimes dir: {:?}\n", state.runtimes_dir.get()));
+    if let Ok(w) = state.wake_status.lock() {
+        out.push_str(&format!(
+            "Wake word: {} ({}){}\n",
+            if w.active { "listening" } else { "off" },
+            w.phrase,
+            w.error.as_ref().map(|e| format!(" error: {e}")).unwrap_or_default()
+        ));
+    }
     out.push_str("\nModels:\n");
     for m in catalog_with_runtimes(&state) {
         out.push_str(&format!(
@@ -364,7 +387,115 @@ fn disarm_cancel_key(app: &AppHandle) {
     });
 }
 
+/// Silence that ends a wake-word dictation when "Stop when I go quiet" is off.
+const HANDS_FREE_SILENCE_MS: u64 = 1500;
+
+fn set_wake_status(app: &AppHandle, status: WakeStatus) {
+    if let Ok(mut guard) = app.state::<AppState>().wake_status.lock() {
+        *guard = status.clone();
+    }
+    let _ = app.emit("wake://status", status);
+}
+
+/// Folder holding the wake word model: bundled `runtimes/kws`, or `<models>/kws` as an override.
+fn wake_model_dir(state: &AppState) -> PathBuf {
+    let bundled = state.runtimes_dir.get().map(|d| d.join("kws"));
+    match bundled {
+        Some(d) if wake::model_ready(&d) => d,
+        _ => state.models_dir.join("kws"),
+    }
+}
+
+/// Stops the wake word listener and starts it again with the current settings (if turned on).
+fn restart_wake_word(app: &AppHandle) {
+    let app = app.clone();
+    // Loading the model and opening the mic takes a moment; keep the caller responsive.
+    std::thread::spawn(move || {
+        let state = app.state::<AppState>();
+        let old = state.wake.lock().ok().and_then(|mut g| g.take());
+        if let Some(listener) = old {
+            listener.stop();
+        }
+        let settings = state.storage.get_settings().unwrap_or_default();
+        if !settings.wake_word_enabled {
+            set_wake_status(&app, WakeStatus { active: false, phrase: settings.wake_word, error: None });
+            return;
+        }
+        let runtime_dir = locate_runtime(&state, "parakeet-tdt-v3").and_then(|p| p.parent().map(PathBuf::from));
+        let Some(runtime_dir) = runtime_dir else {
+            set_wake_status(
+                &app,
+                WakeStatus {
+                    active: false,
+                    phrase: settings.wake_word,
+                    error: Some("The speech runtime is missing from this install. Reinstall BetterWispr to use the wake word.".into()),
+                },
+            );
+            return;
+        };
+        let cfg = wake::WakeConfig {
+            runtime_dir,
+            model_dir: wake_model_dir(&state),
+            phrase: settings.wake_word.clone(),
+            sensitivity: settings.wake_word_sensitivity,
+            device: (settings.input_device != "default").then(|| settings.input_device.clone()),
+        };
+        let app_wake = app.clone();
+        let app_busy = app.clone();
+        let started = wake::WakeListener::start(
+            cfg,
+            move |_heard| {
+                let _ = app_wake.emit("wake://detected", ());
+                let handle = app_wake.clone();
+                let _ = app_wake.run_on_main_thread(move || {
+                    let state = handle.state::<AppState>();
+                    let _ = begin_capture_with(&handle, &state, true);
+                });
+            },
+            move || {
+                let s = app_busy.state::<AppState>();
+                s.is_listening.load(Ordering::SeqCst)
+                    || s.shortcuts_paused.load(Ordering::SeqCst)
+                    || s.recorder.lock().map(|g| g.is_some()).unwrap_or(false)
+                    || s.meeting_recorder.lock().map(|g| g.is_some()).unwrap_or(false)
+                    || s.mic_test.lock().map(|g| g.is_some()).unwrap_or(false)
+            },
+        );
+        match started {
+            Ok(listener) => {
+                if let Ok(mut g) = state.wake.lock() {
+                    *g = Some(listener);
+                }
+                set_wake_status(&app, WakeStatus { active: true, phrase: settings.wake_word, error: None });
+            }
+            Err(err) => {
+                log::warn!("wake word: {err:#}");
+                if let Ok(mut q) = state.recent_issues.lock() {
+                    q.push_back(format!("Wake word: {err:#}"));
+                    while q.len() > 10 {
+                        q.pop_front();
+                    }
+                }
+                set_wake_status(
+                    &app,
+                    WakeStatus { active: false, phrase: settings.wake_word, error: Some(format!("{err:#}")) },
+                );
+            }
+        }
+    });
+}
+
+#[tauri::command]
+fn get_wake_status(state: State<'_, AppState>) -> WakeStatus {
+    state.wake_status.lock().map(|g| g.clone()).unwrap_or_default()
+}
+
 fn begin_capture(app: &AppHandle, state: &AppState) -> Result<(), String> {
+    begin_capture_with(app, state, false)
+}
+
+/// `hands_free`: started by the wake word, so it must end on its own when you stop talking.
+fn begin_capture_with(app: &AppHandle, state: &AppState, hands_free: bool) -> Result<(), String> {
     if state.is_listening.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
@@ -416,7 +547,10 @@ fn begin_capture(app: &AppHandle, state: &AppState) -> Result<(), String> {
 
     // Auto-stop: after N ms of silence once you've spoken, or at the length limit.
     let app_for_rms = app.clone();
-    let silence_ms = settings.silence_auto_stop_ms as u64;
+    let silence_ms = match settings.silence_auto_stop_ms as u64 {
+        0 if hands_free => HANDS_FREE_SILENCE_MS,
+        ms => ms,
+    };
     let max_ms = settings.max_recording_secs as u64 * 1000;
     let heard_voice = Arc::new(AtomicBool::new(false));
     let last_voice_ms = Arc::new(AtomicU64::new(0));
@@ -846,6 +980,14 @@ fn update_settings(
 
     if prev.launch_at_login != settings.launch_at_login {
         apply_launch_at_login(&app, settings.launch_at_login);
+    }
+    if prev.wake_word_enabled != settings.wake_word_enabled
+        || (settings.wake_word_enabled
+            && (prev.wake_word != settings.wake_word
+                || prev.wake_word_sensitivity != settings.wake_word_sensitivity
+                || prev.input_device != settings.input_device))
+    {
+        restart_wake_word(&app);
     }
 
     let _ = app.emit("settings://updated", &settings);
@@ -1464,6 +1606,10 @@ pub fn run() {
                 }
             }
 
+            if settings.wake_word_enabled {
+                restart_wake_word(handle);
+            }
+
             // Register global shortcut (default: Alt+Space)
             if let Err(err) = register_shortcuts(handle, &settings.shortcut, &settings.paste_last_shortcut) {
                 log::warn!("{err}");
@@ -1534,6 +1680,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_settings,
+            get_wake_status,
             update_settings,
             list_history,
             delete_history_item,

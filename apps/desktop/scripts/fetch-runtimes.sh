@@ -2,12 +2,13 @@
 # Downloads the Windows x64 speech runtimes that ship inside the BetterWispr installer:
 #   - sherpa-onnx  (sherpa-onnx-offline.exe + DLLs)  -> runs Parakeet TDT v3
 #   - whisper.cpp  (whisper-cli.exe + DLLs)          -> runs Whisper models
-# and places them in src-tauri/runtimes/{sherpa-onnx,whisper}/, which tauri.conf.json bundles.
+#   - KWS model    (sherpa-onnx keyword spotter)     -> the hands-free wake word
+# and places them in src-tauri/runtimes/{sherpa-onnx,whisper,kws}/, which tauri.conf.json bundles.
 #
 # Usage (from apps/desktop, e.g. in CI with GH_TOKEN set):
 #   bash scripts/fetch-runtimes.sh
-# Pin versions with SHERPA_VERSION=v1.12.x / WHISPER_VERSION=v1.7.x (default: newest release
-# that has the asset). For offline testing, point SHERPA_ARCHIVE / WHISPER_ARCHIVE at local files.
+# sherpa-onnx is pinned (SHERPA_VERSION, default v2.0.4) because src/wake.rs mirrors its C API
+# structs; update both together. WHISPER_VERSION defaults to the newest release with the asset. For offline testing, point SHERPA_ARCHIVE / WHISPER_ARCHIVE at local files.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -16,7 +17,12 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 SHERPA_REPO="k2-fsa/sherpa-onnx"
-SHERPA_ASSET_RE='win-x64-shared.*[.]tar[.]bz2$'
+SHERPA_VERSION="${SHERPA_VERSION:-v2.0.4}"
+# Release build with the static C runtime (no Visual C++ redistributable needed). Never Debug:
+# Debug DLLs need Visual Studio's debug runtime, which users don't have.
+SHERPA_ASSET_RE='win-x64-shared(-MT-Release)?[.]tar[.]bz2$'
+KWS_MODEL="sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
+KWS_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/$KWS_MODEL.tar.bz2"
 WHISPER_REPO="ggml-org/whisper.cpp"
 WHISPER_ASSET_RE='^whisper-bin-x64[.]zip$'
 
@@ -30,7 +36,7 @@ resolve_asset() {
     endpoint="repos/$repo/releases/tags/$version"
     filter="[.]"
   fi
-  gh api "$endpoint" --jq "$filter | map([.assets[] | select(.name | test(\"$re\")) | select(.name | test(\"cuda|gpu|directml\"; \"i\") | not)] | sort_by(.name | length) | .[0]) | map(select(. != null)) | .[0].browser_download_url // empty"
+  gh api "$endpoint" --jq "$filter | map([.assets[] | select(.name | test(\"$re\")) | select(.name | test(\"cuda|gpu|directml|debug\"; \"i\") | not)] | sort_by(.name | length) | .[0]) | map(select(. != null)) | .[0].browser_download_url // empty"
 }
 
 download() {
@@ -77,7 +83,7 @@ extract_zip() {
 echo "==> sherpa-onnx"
 sherpa_archive="${SHERPA_ARCHIVE:-}"
 if [[ -z "$sherpa_archive" ]]; then
-  url="$(resolve_asset "$SHERPA_REPO" "${SHERPA_VERSION:-latest}" "$SHERPA_ASSET_RE")"
+  url="$(resolve_asset "$SHERPA_REPO" "$SHERPA_VERSION" "$SHERPA_ASSET_RE")"
   [[ -n "$url" ]] || { echo "error: no sherpa-onnx Windows asset found" >&2; exit 1; }
   sherpa_archive="$WORK/sherpa.tar.bz2"
   download "$url" "$sherpa_archive"
@@ -86,6 +92,26 @@ fi
 mkdir -p "$WORK/sherpa"
 tar -xjf "$sherpa_archive" -C "$WORK/sherpa"
 install_runner "$WORK/sherpa" "sherpa-onnx-offline.exe" "$DEST/sherpa-onnx"
+for lib in sherpa-onnx-c-api.dll onnxruntime.dll; do
+  [[ -f "$DEST/sherpa-onnx/$lib" ]] || { echo "error: $lib missing from sherpa-onnx archive" >&2; exit 1; }
+done
+
+echo "==> wake word model"
+kws_archive="${KWS_ARCHIVE:-}"
+if [[ -z "$kws_archive" ]]; then
+  kws_archive="$WORK/kws.tar.bz2"
+  download "$KWS_URL" "$kws_archive"
+fi
+mkdir -p "$WORK/kws"
+tar -xjf "$kws_archive" -C "$WORK/kws"
+src="$WORK/kws/$KWS_MODEL"
+rm -rf "$DEST/kws"
+mkdir -p "$DEST/kws"
+cp "$src/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx" "$DEST/kws/encoder.int8.onnx"
+cp "$src/decoder-epoch-12-avg-2-chunk-16-left-64.onnx" "$DEST/kws/decoder.onnx"
+cp "$src/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx" "$DEST/kws/joiner.int8.onnx"
+cp "$src/tokens.txt" "$DEST/kws/tokens.txt"
+[[ -f "$src/README.md" ]] && cp "$src/README.md" "$DEST/kws/MODEL-README.md"
 
 echo "==> whisper.cpp"
 whisper_archive="${WHISPER_ARCHIVE:-}"
@@ -102,6 +128,7 @@ install_runner "$WORK/whisper" "whisper-cli.exe" "$DEST/whisper"
 {
   echo "sherpa-onnx: ${SHERPA_URL:-$sherpa_archive}"
   echo "whisper.cpp: ${WHISPER_URL:-$whisper_archive}"
+  echo "wake word model: ${KWS_ARCHIVE:-$KWS_URL}"
 } > "$DEST/SOURCES.txt"
 
 echo "==> bundled runtimes"

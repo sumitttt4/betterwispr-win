@@ -129,6 +129,46 @@ impl AudioCaptureHandle {
     }
 }
 
+/// Opens a mono input stream that hands every chunk to `on_chunk` at the device's own sample
+/// rate (returned). Nothing is buffered. The Stream must stay on the thread that created it.
+pub fn open_mono_stream<F>(device_name: Option<&str>, on_chunk: F) -> Result<(Stream, u32)>
+where
+    F: Fn(&[f32]) + Send + 'static,
+{
+    let device = AudioRecorder::select_device(device_name)?;
+    let supported = device
+        .default_input_config()
+        .map_err(|e| anyhow!("Failed to read default input config: {e}"))?;
+    let sample_format = supported.sample_format();
+    let config: StreamConfig = supported.into();
+    let channels = config.channels as usize;
+    let rate = config.sample_rate.0;
+    let err_fn = |err| log::error!("Audio input stream error: {err}");
+    let stream = match sample_format {
+        SampleFormat::F32 => device.build_input_stream(
+            &config,
+            move |data: &[f32], _| on_chunk(&downmix_to_mono_f32(data, channels)),
+            err_fn,
+            None,
+        )?,
+        SampleFormat::I16 => device.build_input_stream(
+            &config,
+            move |data: &[i16], _| on_chunk(&downmix_to_mono_i16(data, channels)),
+            err_fn,
+            None,
+        )?,
+        SampleFormat::U16 => device.build_input_stream(
+            &config,
+            move |data: &[u16], _| on_chunk(&downmix_to_mono_u16(data, channels)),
+            err_fn,
+            None,
+        )?,
+        other => return Err(anyhow!("Unsupported audio sample format: {other:?}")),
+    };
+    stream.play()?;
+    Ok((stream, rate))
+}
+
 impl AudioRecorder {
     fn select_device(device_name: Option<&str>) -> Result<Device> {
         let host = cpal::default_host();

@@ -135,6 +135,12 @@ pub struct AppSettings {
     pub sound_cues: bool,
     /// Chime volume 0-100.
     pub sound_volume: u8,
+    /// Hands-free: saying the wake phrase starts a dictation (mic stays open while on).
+    pub wake_word_enabled: bool,
+    /// The wake phrase, any English words (default "Hey Wispr").
+    pub wake_word: String,
+    /// 1 (fewer false starts) to 5 (catches quieter or faster speech).
+    pub wake_word_sensitivity: u8,
 
     // --- Output ---
     /// Append a space after each dictation so the next one doesn't run into it.
@@ -197,6 +203,9 @@ impl AppSettings {
             s => s.clamp(10, 1800),
         };
         self.sound_volume = self.sound_volume.min(100);
+        let phrase: String = self.wake_word.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.wake_word = if phrase.is_empty() { "Hey Wispr".into() } else { phrase.chars().take(60).collect() };
+        self.wake_word_sensitivity = self.wake_word_sensitivity.clamp(1, 5);
         self.history_retention_days = self.history_retention_days.min(3650);
         self.overlay_offset = self.overlay_offset.clamp(-200, 600);
         self.overlay_opacity = self.overlay_opacity.clamp(30, 100);
@@ -264,6 +273,9 @@ impl Default for AppSettings {
             max_recording_secs: 300,
             sound_cues: true,
             sound_volume: 40,
+            wake_word_enabled: false,
+            wake_word: "Hey Wispr".into(),
+            wake_word_sensitivity: 3,
             add_trailing_space: false,
             numbers_as_digits: false,
             spoken_emoji: false,

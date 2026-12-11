@@ -52,6 +52,9 @@ export interface AppSettings {
   cancelWithEscape: boolean;
   pasteLastShortcut: string;
   silenceAutoStopMs: number;
+  wakeWordEnabled: boolean;
+  wakeWord: string;
+  wakeWordSensitivity: number;
   maxRecordingSecs: number;
   soundCues: boolean;
   soundVolume: number;
@@ -173,6 +176,12 @@ export interface MeetingNoteRecord {
   durationMs: number;
   segments: MeetingSegment[];
   summary: string;
+}
+
+export interface WakeStatus {
+  active: boolean;
+  phrase: string;
+  error: string | null;
 }
 
 export interface UpdateInfo {
