@@ -5,11 +5,11 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, Code2, Download, ExternalLink, Github, X } from "lucide-react";
 
 export const REPO_URL = "https://github.com/sumitttt4/betterwispr-win";
-export const RELEASE_TAG_URL = "https://github.com/sumitttt4/betterwispr-win/releases/tag/v0.1.0";
+export const RELEASE_TAG_URL = "https://github.com/sumitttt4/betterwispr-win/releases/tag/v0.2.0";
 export const DIRECT_EXE_URL =
-  "https://github.com/sumitttt4/betterwispr-win/releases/download/v0.1.0/BetterWispr_0.1.0_x64-setup.exe";
+  "https://github.com/sumitttt4/betterwispr-win/releases/download/v0.2.0/BetterWispr_0.2.0_x64-setup.exe";
 export const DIRECT_MSI_URL =
-  "https://github.com/sumitttt4/betterwispr-win/releases/download/v0.1.0/BetterWispr_0.1.0_x64_en-US.msi";
+  "https://github.com/sumitttt4/betterwispr-win/releases/download/v0.2.0/BetterWispr_0.2.0_x64_en-US.msi";
 
 interface DownloadModalProps {
   open: boolean;
@@ -83,9 +83,9 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
             <p className="text-[14px] leading-relaxed text-muted mt-2">
               Your Windows installer{" "}
               <span className="font-mono-code text-[12.5px] text-fg">
-                BetterWispr_0.1.0_x64-setup.exe
+                BetterWispr_0.2.0_x64-setup.exe
               </span>{" "}
-              (4.8 MB) is downloading now.
+              is downloading now (bundled offline speech runtimes included).
             </p>
 
             {/* Quick Start Steps */}
@@ -136,7 +136,7 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-canvas border border-fg/15 text-fg text-[13px] font-medium hover:border-fg/35 transition-colors"
                 >
-                  Release v0.1.0
+                  Release v0.2.0
                   <ExternalLink className="h-3.5 w-3.5 text-muted" />
                 </a>
               </div>
@@ -157,7 +157,7 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
                 onClick={() => triggerDirectDownload(DIRECT_MSI_URL)}
                 className="hover:text-fg underline underline-offset-4 cursor-pointer"
               >
-                Download .msi installer (6.8 MB)
+                Download .msi installer
               </button>
             </div>
           </motion.div>

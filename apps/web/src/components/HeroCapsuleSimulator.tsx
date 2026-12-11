@@ -303,7 +303,7 @@ export function HeroCapsuleSimulator() {
   };
 
   return (
-    <section id="demo" className="relative z-10 -mt-10 sm:-mt-16 pb-16 md:pb-24">
+    <section id="demo" className="relative z-10 pt-2 pb-16 sm:pb-20">
       <div className="max-w-[1040px] mx-auto px-4 sm:px-6">
         {/* Controls */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-4">
@@ -341,7 +341,7 @@ export function HeroCapsuleSimulator() {
         </div>
 
         {/* Mock Windows desktop */}
-        <div className="relative rounded-[22px] p-[1px] bg-gradient-to-b from-fg/20 via-fg/[0.06] to-fg/[0.02] shadow-[0_40px_120px_-30px_rgba(255,255,255,0.08),0_24px_64px_rgba(0,0,0,0.6)]">
+        <div className="relative rounded-[22px] p-[1px] bg-gradient-to-b from-fg/15 via-fg/[0.06] to-fg/[0.02] shadow-[0_24px_64px_-24px_rgba(0,0,0,0.35)]">
           <div className="relative rounded-[21px] overflow-hidden bg-canvas-2">
             {/* Wallpaper */}
             <div

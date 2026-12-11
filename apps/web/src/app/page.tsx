@@ -10,13 +10,8 @@ import {
   triggerDirectDownload,
 } from "@/components/DownloadModal";
 import { HeroCapsuleSimulator } from "@/components/HeroCapsuleSimulator";
-import { IndicatorStyles } from "@/components/IndicatorStyles";
-import { HalftoneFooterArt } from "@/components/HalftoneFooterArt";
-import { SpeedRace } from "@/components/SpeedRace";
-import { BentoFeatures } from "@/components/BentoFeatures";
-import { HistoryInsightsDemo } from "@/components/HistoryInsightsDemo";
+import { CoreFeatures } from "@/components/CoreFeatures";
 import { SetupAndFaq } from "@/components/SetupAndFaq";
-import { ControlsShowcase } from "@/components/ControlsShowcase";
 import { CatMark } from "@/components/CatMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { WindowsLogo } from "@/components/WindowsLogo";
@@ -30,43 +25,31 @@ export default function HomePage() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas text-fg">
-      {/* Translucent header */}
-      <header className="sticky top-0 z-40 bg-canvas/80 backdrop-blur-md border-b border-fg/[0.08]">
+    <div className="min-h-screen bg-canvas text-fg flex flex-col">
+      {/* Minimal sticky header */}
+      <header className="sticky top-0 z-40 bg-canvas/85 backdrop-blur-md border-b border-fg/[0.08]">
         <div className="max-w-[1040px] mx-auto px-6 h-14 flex items-center justify-between gap-4">
           <a href="#" className="flex items-center gap-2.5">
-            <CatMark size={28} tone="auto" />
+            <CatMark size={26} tone="auto" />
             <span className="text-[15px] font-semibold tracking-tight text-fg">
               BetterWispr
             </span>
             <WindowsLogo className="h-3.5 w-3.5 ml-0.5" />
           </a>
 
-          <nav className="hidden md:flex items-center gap-6 text-[13.5px] text-muted">
+          <nav className="hidden md:flex items-center gap-7 text-[13.5px] text-muted">
             <a href="#demo" className="hover:text-fg transition-colors">
               Demo
             </a>
-            <a href="#notch" className="hover:text-fg transition-colors">
-              Notch
-            </a>
-            <a href="#speed" className="hover:text-fg transition-colors">
-              Speed
-            </a>
             <a href="#features" className="hover:text-fg transition-colors">
               Features
-            </a>
-            <a href="#controls" className="hover:text-fg transition-colors">
-              Controls
-            </a>
-            <a href="#history" className="hover:text-fg transition-colors">
-              History
             </a>
             <a href="#faq" className="hover:text-fg transition-colors">
               FAQ
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <ThemeToggle />
             <a
               href={REPO_URL}
@@ -89,57 +72,34 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main>
-        {/* Centered Editorial Dark Hero with Classical Halftone Colonnade */}
-        <section
-          className="relative isolate overflow-hidden bg-canvas border-b border-fg/[0.08]"
-          aria-labelledby="hero-title"
-        >
-          {/* User's classical halftone colonnade artwork in dark-mode cobalt printmaking */}
-          <img
-            src="/assets/halftone-colonnade.jpg"
-            alt=""
-            aria-hidden="true"
-            className="halftone-dark pointer-events-none select-none absolute inset-0 h-full w-full object-cover object-center opacity-50"
-          />
-          {/* Radial obsidian vignette keeping center typography razor-sharp and bottom edge seamless */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                "radial-gradient(ellipse 68% 64% at 50% 44%, color-mix(in srgb, var(--site-canvas) 86%, transparent) 0%, color-mix(in srgb, var(--site-canvas) 52%, transparent) 58%, color-mix(in srgb, var(--site-canvas) 92%, transparent) 100%)",
-            }}
-          />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-canvas to-transparent" />
-
-          <div className="max-w-[1040px] mx-auto px-6 relative z-10 pt-16 sm:pt-24 pb-24 sm:pb-32 text-center">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface/90 backdrop-blur-md border border-fg/10 font-mono-code text-[11px] uppercase tracking-wider text-muted mb-6">
+      <main className="flex-1">
+        {/* Clean, focused hero */}
+        <section className="bg-canvas" aria-labelledby="hero-title">
+          <div className="max-w-[1040px] mx-auto px-6 pt-14 sm:pt-20 pb-10 sm:pb-12 text-center">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface border border-fg/10 font-mono-code text-[11px] uppercase tracking-wider text-muted mb-6">
               <span className="h-2 w-2 rounded-full bg-live" />
               Free &amp; open source · Windows 10 / 11
             </div>
 
             <h1
               id="hero-title"
-              className="font-display text-[56px] sm:text-[72px] lg:text-[84px] leading-[1.04] text-fg max-w-[780px] mx-auto"
+              className="font-display text-[48px] sm:text-[66px] lg:text-[74px] leading-[1.04] text-fg max-w-[740px] mx-auto"
             >
               Speak it messy.
               <br />
               <span className="text-muted">Send it clean.</span>
             </h1>
 
-            <p className="text-[16px] sm:text-[18px] leading-relaxed text-fg-soft max-w-[560px] mx-auto mt-6">
+            <p className="text-[15.5px] sm:text-[17px] leading-relaxed text-fg-soft max-w-[520px] mx-auto mt-5">
               Hold{" "}
-              <kbd className="font-mono-code text-[13px] px-1.5 py-0.5 rounded bg-surface-3 border border-fg/15 text-fg">
+              <kbd className="font-mono-code text-[12.5px] px-1.5 py-0.5 rounded bg-surface-3 border border-fg/15 text-fg">
                 Alt + Space
               </kbd>{" "}
-              in any app and just talk. BetterWispr drops the ums and false starts, spells names
-              your way, and pastes text styled for the app you&apos;re in. Your voice never leaves
-              your PC.
+              in any app and talk. BetterWispr removes fillers, formats text for the app you&apos;re
+              in, and keeps every word on your PC.
             </p>
 
-            {/* Primary Download & Winget CTAs */}
-            <div className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={handleDownloadClick}
@@ -153,23 +113,19 @@ export default function HomePage() {
                 href={REPO_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-surface/90 backdrop-blur-md border border-fg/15 text-fg text-[14px] font-medium whitespace-nowrap hover:border-fg/35 transition-colors w-full sm:w-auto"
+                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-surface border border-fg/15 text-fg text-[14px] font-medium whitespace-nowrap hover:border-fg/35 transition-colors w-full sm:w-auto"
               >
                 <Github className="h-4 w-4 shrink-0" />
                 View source on GitHub
               </a>
             </div>
 
-            <p className="mt-4 font-mono-code text-[11.5px] text-muted">
-              Apache 2.0 · Windows 10 / 11 · x64
-            </p>
-
             <ul
-              className="mt-7 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[13px] text-fg-soft"
+              className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[12.5px] text-muted"
               aria-label="Product essentials"
             >
-              {["No account", "Works offline", "Notch or capsule indicator"].map((text) => (
-                <li key={text} className="flex items-center gap-2">
+              {["No account", "Works 100% offline", "Apache 2.0 · x64"].map((text) => (
+                <li key={text} className="flex items-center gap-1.5">
                   <Check className="h-3.5 w-3.5 text-live" />
                   {text}
                 </li>
@@ -181,47 +137,43 @@ export default function HomePage() {
         {/* Interactive product demo: mock desktop with Notch / Capsule indicator */}
         <HeroCapsuleSimulator />
 
-        <IndicatorStyles />
-        <SpeedRace />
-        <BentoFeatures />
-        <ControlsShowcase />
-        <HistoryInsightsDemo />
-        <SetupAndFaq />
+        {/* Core features + 3-step summary */}
+        <CoreFeatures />
 
+        {/* Compact FAQ */}
+        <SetupAndFaq />
       </main>
 
-      {/* Footer: procedural halftone dusk artwork (drawn on canvas) with the closing CTA */}
-      <footer className="relative isolate overflow-hidden border-t border-fg/[0.08] bg-[#0B26D6]">
-        <div className="absolute inset-0 -z-10">
-          <HalftoneFooterArt />
-        </div>
+      {/* Clean closing CTA & restrained footer */}
+      <footer className="border-t border-fg/[0.08] bg-canvas">
+        <div className="max-w-[1040px] mx-auto px-6 py-14 sm:py-16">
+          <div className="rounded-2xl bg-surface border border-fg/[0.08] p-7 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="max-w-[480px]">
+              <p className="font-mono-code text-[11px] uppercase tracking-wider text-muted mb-2">
+                Zero accounts · Zero subscriptions · Zero cloud audio
+              </p>
+              <h2 className="font-display text-[32px] sm:text-[40px] leading-[1.06] text-fg">
+                Your words stay <span className="text-muted">on your PC.</span>
+              </h2>
+              <p className="text-[14px] text-muted mt-2.5 leading-relaxed">
+                Install BetterWispr for Windows in under a minute. Free and open source under Apache 2.0.
+              </p>
+            </div>
 
-        <div className="max-w-[1040px] mx-auto px-6 pt-24 md:pt-32 pb-28 md:pb-10 min-h-[640px] md:min-h-[700px] flex flex-col justify-between">
-          <div className="max-w-[560px]">
-            <p className="font-mono-code text-[11.5px] uppercase tracking-wider text-white/75 mb-3">
-              Zero accounts · Zero subscriptions · Zero cloud audio
-            </p>
-            <h2 className="font-display text-[48px] sm:text-[64px] leading-[1.02] text-white">
-              Your words stay <span className="text-white/60">on your PC.</span>
-            </h2>
-            <p className="text-[16px] text-white/80 max-w-[460px] mt-5 leading-relaxed">
-              Install BetterWispr for Windows in a minute. Free and open source under Apache 2.0.
-            </p>
-
-            <div className="mt-8 flex flex-col sm:flex-row gap-3">
+            <div className="flex flex-col sm:flex-row md:flex-col lg:flex-row gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={handleDownloadClick}
-                className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-xl bg-white text-[#0B1A8C] text-[14px] font-semibold whitespace-nowrap hover:bg-[#F2F4FF] transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-xl bg-fg text-canvas text-[13.5px] font-semibold whitespace-nowrap hover:opacity-90 transition-colors cursor-pointer"
               >
                 <Download className="h-4 w-4 shrink-0" />
-                Download for Windows (.exe)
+                Download (.exe)
               </button>
               <a
                 href={REPO_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-white/10 backdrop-blur border border-white/30 text-white text-[14px] font-medium whitespace-nowrap hover:bg-white/20 transition-colors"
+                className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-canvas border border-fg/15 text-fg text-[13.5px] font-medium whitespace-nowrap hover:border-fg/35 transition-colors"
               >
                 <Github className="h-4 w-4 shrink-0" />
                 Star on GitHub
@@ -229,27 +181,36 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="mt-24 flex flex-col gap-3 text-[13px] text-[#1B2380] max-w-[520px]">
+          <div className="mt-10 pt-6 border-t border-fg/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-[13px] text-muted">
             <div className="flex items-center gap-2">
-              <CatMark size={20} />
-              <span className="font-semibold">BetterWispr for Windows</span>
+              <CatMark size={20} tone="auto" />
+              <span className="font-medium text-fg">BetterWispr for Windows</span>
               <span aria-hidden>·</span>
               <span>Apache License 2.0</span>
             </div>
+
             <nav className="flex flex-wrap items-center gap-x-5 gap-y-2" aria-label="Footer">
-              <a href={REPO_URL} target="_blank" rel="noreferrer" className="hover:underline underline-offset-4">
+              <a href={REPO_URL} target="_blank" rel="noreferrer" className="hover:text-fg transition-colors">
                 GitHub
               </a>
-              <a href={RELEASE_TAG_URL} target="_blank" rel="noreferrer" className="hover:underline underline-offset-4">
+              <a href={RELEASE_TAG_URL} target="_blank" rel="noreferrer" className="hover:text-fg transition-colors">
                 Releases
+              </a>
+              <a
+                href={`${REPO_URL}/issues`}
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-fg transition-colors"
+              >
+                Issues
               </a>
               <a
                 href="https://github.com/opennookorg/betterwispr"
                 target="_blank"
                 rel="noreferrer"
-                className="hover:underline underline-offset-4"
+                className="hover:text-fg transition-colors"
               >
-                Upstream macOS project
+                Upstream macOS
               </a>
             </nav>
           </div>

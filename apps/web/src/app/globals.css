@@ -75,11 +75,6 @@ html.light {
   color-scheme: light;
 }
 
-html.light .halftone-dark {
-  filter: none;
-  mix-blend-mode: multiply;
-}
-
 body {
   font-family: var(--font-sans);
   background-color: var(--site-canvas);
@@ -95,29 +90,6 @@ body {
 
 .font-mono-code {
   font-family: var(--font-mono);
-}
-
-/* Converts cobalt-on-white risograph halftone prints into glowing cobalt-on-obsidian dark artwork */
-.halftone-dark {
-  filter: invert(1) hue-rotate(180deg) contrast(1.15) saturate(1.2);
-  mix-blend-mode: screen;
-}
-
-@keyframes keypressPulse {
-  0%,
-  100% {
-    transform: translateY(0);
-    box-shadow: 0 3px 0 0 rgba(255, 255, 255, 0.12);
-  }
-  40%,
-  65% {
-    transform: translateY(2px);
-    box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.08);
-  }
-}
-
-.animate-keypress {
-  animation: keypressPulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 /* Dynamic-Island-style notch: rounded bottom with concave "ears" melting into the top edge */
@@ -152,24 +124,4 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-}
-
-/* Pastel "stages" behind product mocks (Controls section). Dark default, light override. */
-.stage {
-  background: linear-gradient(160deg, var(--stage-a), var(--stage-b));
-}
-.stage-peach { --stage-a: #2a1a14; --stage-b: #3a2016; }
-.stage-mint { --stage-a: #11261e; --stage-b: #133325; }
-.stage-sky { --stage-a: #121c2c; --stage-b: #15233a; }
-.stage-lilac { --stage-a: #1d1729; --stage-b: #261c38; }
-html.light .stage-peach { --stage-a: #fdeee6; --stage-b: #f9d3bf; }
-html.light .stage-mint { --stage-a: #e6f6ee; --stage-b: #bfe9d2; }
-html.light .stage-sky { --stage-a: #e8f0fc; --stage-b: #c9dbf7; }
-html.light .stage-lilac { --stage-a: #f1ebfb; --stage-b: #dccdf5; }
-.mock {
-  background: var(--site-surface);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 24px 48px -24px rgba(0, 0, 0, 0.6);
-}
-html.light .mock {
-  box-shadow: 0 1px 2px rgba(15, 15, 20, 0.04), 0 24px 48px -20px rgba(80, 50, 30, 0.22);
 }

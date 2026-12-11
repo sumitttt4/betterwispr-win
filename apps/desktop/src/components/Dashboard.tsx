@@ -18,6 +18,8 @@ import {
   Play,
   Mic,
   Sparkles,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { api, listenEvent } from "../tauriApi";
 import { formatShortcut } from "../customization";
@@ -341,6 +343,25 @@ export function Dashboard({
                 <div className="font-mono-code text-[10px] text-muted">Windows Local</div>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                const isCurrentlyDark =
+                  settings.appTheme === "dark" ||
+                  (settings.appTheme === "system" &&
+                    window.matchMedia("(prefers-color-scheme: dark)").matches);
+                handleSaveSettings({ appTheme: isCurrentlyDark ? "light" : "dark" });
+              }}
+              title="Switch light or dark theme"
+              aria-label="Switch light or dark theme"
+              className="h-7 w-7 rounded-lg border border-line bg-canvas text-muted hover:text-ink hover:border-line-strong flex items-center justify-center transition-colors shrink-0"
+            >
+              {settings.appTheme === "dark" ? (
+                <Sun className="h-3.5 w-3.5" />
+              ) : (
+                <Moon className="h-3.5 w-3.5" />
+              )}
+            </button>
           </div>
 
           <nav className="space-y-0.5" aria-label="Dashboard sections">
