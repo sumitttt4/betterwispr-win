@@ -222,6 +222,14 @@ pub fn inject_text(text: &str, restore_clipboard: bool) -> InjectionOutcome {
 
 /// Pastes (or types) `text` into the foreground app according to `opts`.
 pub fn inject_text_with(text: &str, opts: InjectOptions) -> InjectionOutcome {
+    // Windows blocks simulated input from a normal app into an elevated one (UIPI), so the
+    // paste would vanish silently. Say so instead and leave the text on the clipboard.
+    if foreground_blocks_input() {
+        let _ = copy_to_clipboard(text);
+        return InjectionOutcome::CopiedFallback {
+            reason: "This app runs as administrator, so Windows blocks pasting into it. Your text is copied: press Ctrl+V.".into(),
+        };
+    }
     if opts.type_text {
         wait_for_modifiers_released(Duration::from_millis(MODIFIER_RELEASE_TIMEOUT_MS));
         std::thread::sleep(Duration::from_millis(30));
@@ -245,6 +253,90 @@ pub fn inject_text_with(text: &str, opts: InjectOptions) -> InjectionOutcome {
         press_enter();
     }
     outcome
+}
+
+/// Number of Backspace presses that remove `text` in a typical editor: one per character,
+/// except emoji variation selectors and ZWJ-joined parts, which delete with their base.
+pub fn backspaces_for(text: &str) -> usize {
+    let mut count = 0;
+    let mut joined = false;
+    for c in text.chars() {
+        match c {
+            '\u{FE0F}' | '\u{FE0E}' => {}
+            '\u{200D}' => joined = true,
+            '\r' => {}
+            _ if joined => joined = false,
+            _ => count += 1,
+        }
+    }
+    count
+}
+
+/// Presses Backspace `n` times (used by "scratch that").
+pub fn delete_backwards(n: usize) -> Result<()> {
+    wait_for_modifiers_released(Duration::from_millis(MODIFIER_RELEASE_TIMEOUT_MS));
+    let mut enigo = Enigo::new(&Settings::default()).map_err(|e| anyhow!("Enigo input driver unavailable: {e}"))?;
+    for _ in 0..n.min(4000) {
+        enigo.key(Key::Backspace, Direction::Click).map_err(|e| anyhow!("Backspace failed: {e}"))?;
+    }
+    Ok(())
+}
+
+/// True when the foreground window belongs to an elevated process and we are not elevated.
+pub fn foreground_blocks_input() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::Foundation::{CloseHandle, HANDLE};
+        use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+        use windows::Win32::System::Threading::{
+            GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+
+        unsafe fn elevated(process: HANDLE) -> Option<bool> {
+            let mut token = HANDLE::default();
+            OpenProcessToken(process, TOKEN_QUERY, &mut token).ok()?;
+            let mut info = TOKEN_ELEVATION::default();
+            let mut len = 0u32;
+            let ok = GetTokenInformation(
+                token,
+                TokenElevation,
+                Some(&mut info as *mut _ as *mut core::ffi::c_void),
+                std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+                &mut len,
+            )
+            .is_ok();
+            let _ = CloseHandle(token);
+            ok.then_some(info.TokenIsElevated != 0)
+        }
+
+        unsafe {
+            if elevated(GetCurrentProcess()).unwrap_or(false) {
+                return false; // we're elevated too: input goes through
+            }
+            let hwnd = GetForegroundWindow();
+            if hwnd.0.is_null() {
+                return false;
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            if pid == 0 {
+                return false;
+            }
+            let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+                return false;
+            };
+            let result = elevated(process);
+            let _ = CloseHandle(process);
+            // Unknown: don't block the paste on a guess.
+            result.unwrap_or(false)
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
 }
 
 fn press_enter() {
@@ -367,6 +459,14 @@ fn simulate_ctrl_v() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn backspace_counts_follow_what_editors_delete() {
+        assert_eq!(super::backspaces_for("Hi there "), 9);
+        assert_eq!(super::backspaces_for("Love it ❤️"), 9);
+        assert_eq!(super::backspaces_for("a\r\nb"), 3);
+        assert_eq!(super::backspaces_for("👩‍💻 ok"), 4);
+    }
+
     use super::*;
 
     #[test]

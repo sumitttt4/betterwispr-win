@@ -19,6 +19,7 @@ import { SetupAndFaq } from "@/components/SetupAndFaq";
 import { ControlsShowcase } from "@/components/ControlsShowcase";
 import { CatMark } from "@/components/CatMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { WindowsLogo } from "@/components/WindowsLogo";
 
 export default function HomePage() {
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
@@ -38,9 +39,7 @@ export default function HomePage() {
             <span className="text-[15px] font-semibold tracking-tight text-fg">
               BetterWispr
             </span>
-            <span className="font-mono-code text-[10.5px] px-1.5 py-0.5 rounded bg-surface-3 border border-fg/10 text-muted">
-              Windows
-            </span>
+            <WindowsLogo className="h-3.5 w-3.5 ml-0.5" />
           </a>
 
           <nav className="hidden md:flex items-center gap-6 text-[13.5px] text-muted">
