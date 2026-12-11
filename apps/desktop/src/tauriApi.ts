@@ -55,6 +55,7 @@ let previewSettings: AppSettings = {
   showCapsulePartials: true,
   overlayStyle: "notch",
   overlayTheme: "dark",
+  appTheme: (new URLSearchParams(window.location.search).get("theme") as AppSettings["appTheme"]) || "system",
   accentColor: "#10B981",
   pet: "🐶",
   launchAtLogin: false,

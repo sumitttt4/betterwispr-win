@@ -8,6 +8,8 @@ export type OverlayStyle = "capsule" | "notch";
 
 export type OverlayTheme = "dark" | "light";
 
+export type AppTheme = "system" | "light" | "dark";
+
 export interface ByokConfig {
   enabled: boolean;
   provider: "openai" | "sarvam" | "smallest";
@@ -28,6 +30,7 @@ export interface AppSettings {
   showCapsulePartials: boolean;
   overlayStyle: OverlayStyle;
   overlayTheme: OverlayTheme;
+  appTheme: AppTheme;
   accentColor: string;
   pet: string;
   launchAtLogin: boolean;

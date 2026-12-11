@@ -52,6 +52,16 @@ impl Default for OverlayTheme {
     }
 }
 
+/// Color scheme of the main window (dashboard + setup).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AppTheme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
 // `#[serde(default)]` keeps settings saved by older versions loadable when new fields are
 // added (previously a missing field made parsing fail and silently reset every setting,
 // including `onboarding_completed`).
@@ -68,6 +78,7 @@ pub struct AppSettings {
     pub show_capsule_partials: bool,
     pub overlay_style: OverlayStyle,
     pub overlay_theme: OverlayTheme,
+    pub app_theme: AppTheme,
     /// Accent color as `#RRGGBB` (live dot, success check, highlights).
     pub accent_color: String,
     /// Companion shown in the overlay: any emoji (e.g. "🐶", "🐱", "🦊"), empty for none.
@@ -110,6 +121,7 @@ impl Default for AppSettings {
             show_capsule_partials: true,
             overlay_style: OverlayStyle::Capsule,
             overlay_theme: OverlayTheme::Dark,
+            app_theme: AppTheme::System,
             accent_color: "#10B981".into(),
             pet: String::new(),
             launch_at_login: false,
@@ -652,5 +664,6 @@ mod tests {
         assert_eq!(parsed.shortcut, "F8");
         assert!(parsed.onboarding_completed);
         assert_eq!(parsed.overlay_style, OverlayStyle::Capsule);
+        assert_eq!(parsed.app_theme, AppTheme::System);
     }
 }
