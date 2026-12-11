@@ -52,6 +52,35 @@ impl Default for OverlayTheme {
     }
 }
 
+/// Which monitor the overlay appears on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum OverlayMonitor {
+    /// The monitor the mouse cursor is on (follows you across screens).
+    #[default]
+    Cursor,
+    /// Always the primary monitor.
+    Primary,
+}
+
+/// Per-app behavior overrides, keyed by executable name (e.g. "slack.exe").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AppBehavior {
+    pub app_exe: String,
+    /// Shortcut does nothing in this app (games, password managers, ...).
+    pub disabled: bool,
+    /// Press Enter after pasting (send the message in chat apps).
+    pub press_enter: bool,
+    /// Type the text key by key instead of pasting (apps that block Ctrl+V).
+    pub type_text: bool,
+    /// Never store dictations made in this app.
+    pub skip_history: bool,
+}
+
+/// Longest custom pet image accepted, as a data URL (the UI downsizes to 96px first).
+pub const MAX_PET_IMAGE_CHARS: usize = 200_000;
+
 /// Color scheme of the main window (dashboard + setup).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -83,9 +112,53 @@ pub struct AppSettings {
     pub accent_color: String,
     /// Companion shown in the overlay: any emoji (e.g. "🐶", "🐱", "🦊"), empty for none.
     pub pet: String,
+    /// Custom pet picture as a `data:image/...;base64,` URL; shown instead of the emoji.
+    pub pet_image: String,
     pub launch_at_login: bool,
     pub launch_minimized: bool,
     pub onboarding_completed: bool,
+
+    // --- Shortcuts ---
+    /// While recording, Esc throws the recording away.
+    pub cancel_with_escape: bool,
+    /// Optional global shortcut that pastes the last dictation again ("" = off).
+    pub paste_last_shortcut: String,
+
+    // --- Recording ---
+    /// Stop automatically after this much silence once you've spoken (0 = off).
+    pub silence_auto_stop_ms: u32,
+    /// Hard limit for one dictation in seconds (0 = no limit).
+    pub max_recording_secs: u32,
+    /// Start / stop / cancel chimes.
+    pub sound_cues: bool,
+    /// Chime volume 0-100.
+    pub sound_volume: u8,
+
+    // --- Output ---
+    /// Append a space after each dictation so the next one doesn't run into it.
+    pub add_trailing_space: bool,
+    /// "twenty five" -> "25" (one to nine stay words).
+    pub numbers_as_digits: bool,
+    /// "thumbs up emoji" -> 👍
+    pub spoken_emoji: bool,
+    /// Whisper only: translate any spoken language into English text.
+    pub translate_to_english: bool,
+    pub app_behaviors: Vec<AppBehavior>,
+
+    // --- Privacy ---
+    pub save_history: bool,
+    /// Delete history older than this many days (0 = keep forever).
+    pub history_retention_days: u32,
+
+    // --- Overlay placement ---
+    pub overlay_monitor: OverlayMonitor,
+    /// Extra distance from the screen edge in logical px (moves the capsule up / notch down).
+    pub overlay_offset: i32,
+    /// 30-100 (%).
+    pub overlay_opacity: u8,
+    /// How long the "Pasted" confirmation stays on screen.
+    pub overlay_hold_ms: u32,
+
     pub ollama_url: String,
     pub ollama_model: String,
     pub byok: ByokConfig,
@@ -104,7 +177,53 @@ impl AppSettings {
             "#10B981".into()
         };
         self.pet = self.pet.trim().chars().take(8).collect();
+        let img = self.pet_image.trim();
+        self.pet_image = if img.starts_with("data:image/") && img.len() <= MAX_PET_IMAGE_CHARS {
+            img.to_string()
+        } else {
+            String::new()
+        };
+        self.paste_last_shortcut = self.paste_last_shortcut.trim().to_string();
+        self.silence_auto_stop_ms = match self.silence_auto_stop_ms {
+            0 => 0,
+            ms => ms.clamp(500, 10_000),
+        };
+        self.max_recording_secs = match self.max_recording_secs {
+            0 => 0,
+            s => s.clamp(10, 1800),
+        };
+        self.sound_volume = self.sound_volume.min(100);
+        self.history_retention_days = self.history_retention_days.min(3650);
+        self.overlay_offset = self.overlay_offset.clamp(-200, 600);
+        self.overlay_opacity = self.overlay_opacity.clamp(30, 100);
+        self.overlay_hold_ms = self.overlay_hold_ms.clamp(300, 10_000);
+
+        // One entry per app, lowercase, and drop entries that override nothing.
+        let mut seen = std::collections::HashSet::new();
+        self.app_behaviors = self
+            .app_behaviors
+            .into_iter()
+            .map(|mut b| {
+                b.app_exe = b.app_exe.trim().to_lowercase();
+                b
+            })
+            .filter(|b| {
+                !b.app_exe.is_empty()
+                    && (b.disabled || b.press_enter || b.type_text || b.skip_history)
+                    && seen.insert(b.app_exe.clone())
+            })
+            .collect();
         self
+    }
+
+    /// Behavior overrides for an executable (all off when the app has none).
+    pub fn behavior_for(&self, exe: &str) -> AppBehavior {
+        let exe = exe.to_lowercase();
+        self.app_behaviors
+            .iter()
+            .find(|b| b.app_exe == exe)
+            .cloned()
+            .unwrap_or_default()
     }
 }
 
@@ -124,9 +243,27 @@ impl Default for AppSettings {
             app_theme: AppTheme::System,
             accent_color: "#10B981".into(),
             pet: String::new(),
+            pet_image: String::new(),
             launch_at_login: false,
             launch_minimized: false,
             onboarding_completed: false,
+            cancel_with_escape: true,
+            paste_last_shortcut: String::new(),
+            silence_auto_stop_ms: 0,
+            max_recording_secs: 300,
+            sound_cues: true,
+            sound_volume: 40,
+            add_trailing_space: false,
+            numbers_as_digits: false,
+            spoken_emoji: false,
+            translate_to_english: false,
+            app_behaviors: Vec::new(),
+            save_history: true,
+            history_retention_days: 0,
+            overlay_monitor: OverlayMonitor::Cursor,
+            overlay_offset: 0,
+            overlay_opacity: 100,
+            overlay_hold_ms: 900,
             ollama_url: "http://localhost:11434".into(),
             ollama_model: "llama3.2:3b".into(),
             byok: ByokConfig::default(),
@@ -303,6 +440,17 @@ impl Storage {
             params![json],
         )?;
         Ok(())
+    }
+
+    /// Deletes dictations older than `days` days. Returns how many were removed.
+    pub fn prune_history(&self, days: u32) -> Result<usize> {
+        if days == 0 {
+            return Ok(0);
+        }
+        let cutoff = (chrono::Utc::now() - chrono::Duration::days(days as i64)).to_rfc3339();
+        let conn = self.conn.lock().unwrap();
+        let removed = conn.execute("DELETE FROM transcripts WHERE created_at < ?1", params![cutoff])?;
+        Ok(removed)
     }
 
     pub fn insert_transcript(&self, rec: &TranscriptRecord) -> Result<()> {
@@ -665,5 +813,70 @@ mod tests {
         assert!(parsed.onboarding_completed);
         assert_eq!(parsed.overlay_style, OverlayStyle::Capsule);
         assert_eq!(parsed.app_theme, AppTheme::System);
+    }
+
+    #[test]
+    fn sanitizes_control_values_and_app_behaviors() {
+        let s = AppSettings {
+            silence_auto_stop_ms: 50,
+            max_recording_secs: 5,
+            sound_volume: 250,
+            overlay_opacity: 5,
+            overlay_offset: 9_999,
+            overlay_hold_ms: 1,
+            pet_image: "javascript:alert(1)".into(),
+            app_behaviors: vec![
+                AppBehavior { app_exe: " Slack.EXE ".into(), press_enter: true, ..Default::default() },
+                AppBehavior { app_exe: "slack.exe".into(), disabled: true, ..Default::default() },
+                AppBehavior { app_exe: "notepad.exe".into(), ..Default::default() },
+            ],
+            ..AppSettings::default()
+        }
+        .sanitized();
+        assert_eq!(s.silence_auto_stop_ms, 500);
+        assert_eq!(s.max_recording_secs, 10);
+        assert_eq!(s.sound_volume, 100);
+        assert_eq!(s.overlay_opacity, 30);
+        assert_eq!(s.overlay_offset, 600);
+        assert_eq!(s.overlay_hold_ms, 300);
+        assert!(s.pet_image.is_empty());
+        // Deduplicated (first wins), lowercased, and no-op entries dropped.
+        assert_eq!(s.app_behaviors.len(), 1);
+        assert!(s.behavior_for("SLACK.exe").press_enter);
+        assert!(!s.behavior_for("slack.exe").disabled);
+        assert_eq!(s.behavior_for("other.exe"), AppBehavior::default());
+
+        let off = AppSettings { silence_auto_stop_ms: 0, max_recording_secs: 0, ..AppSettings::default() }.sanitized();
+        assert_eq!((off.silence_auto_stop_ms, off.max_recording_secs), (0, 0));
+        let img = AppSettings { pet_image: "data:image/png;base64,AAAA".into(), ..AppSettings::default() }.sanitized();
+        assert_eq!(img.pet_image, "data:image/png;base64,AAAA");
+    }
+
+    #[test]
+    fn prunes_old_history_only() {
+        let dir = std::env::temp_dir().join(format!("bw-test-{}", uuid::Uuid::new_v4()));
+        let storage = Storage::open(&dir.join("betterwispr.db")).expect("open sqlite");
+        let mk = |id: &str, created_at: String| TranscriptRecord {
+            id: id.into(),
+            created_at,
+            raw_text: "x".into(),
+            cleaned_text: "x".into(),
+            app_exe: "slack.exe".into(),
+            style: AppToneStyle::Casual,
+            model_id: "m".into(),
+            cleanup_mode: CleanupMode::Light,
+            duration_ms: 1000,
+            word_count: 1,
+            words_cleaned: 0,
+            wpm: 100,
+        };
+        storage.insert_transcript(&mk("old", (Utc::now() - chrono::Duration::days(40)).to_rfc3339())).unwrap();
+        storage.insert_transcript(&mk("new", Utc::now().to_rfc3339())).unwrap();
+        assert_eq!(storage.prune_history(0).unwrap(), 0);
+        assert_eq!(storage.prune_history(30).unwrap(), 1);
+        let left = storage.list_transcripts(None, 10).unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].id, "new");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

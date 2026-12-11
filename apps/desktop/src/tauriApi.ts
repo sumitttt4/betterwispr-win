@@ -58,8 +58,26 @@ let previewSettings: AppSettings = {
   appTheme: (new URLSearchParams(window.location.search).get("theme") as AppSettings["appTheme"]) || "system",
   accentColor: "#10B981",
   pet: "🐶",
+  petImage: "",
   launchAtLogin: false,
   launchMinimized: false,
+  cancelWithEscape: true,
+  pasteLastShortcut: "",
+  silenceAutoStopMs: 0,
+  maxRecordingSecs: 300,
+  soundCues: true,
+  soundVolume: 40,
+  addTrailingSpace: false,
+  numbersAsDigits: false,
+  spokenEmoji: false,
+  translateToEnglish: false,
+  appBehaviors: [{ appExe: "keepass.exe", disabled: true, pressEnter: false, typeText: false, skipHistory: true }],
+  saveHistory: true,
+  historyRetentionDays: 0,
+  overlayMonitor: "cursor",
+  overlayOffset: 0,
+  overlayOpacity: 100,
+  overlayHoldMs: 900,
   onboardingCompleted: new URLSearchParams(window.location.search).get("onboarding") !== "1",
   ollamaUrl: "http://localhost:11434",
   ollamaModel: "llama3.2:3b",
@@ -452,6 +470,47 @@ export const api = {
 
   async previewOverlay(): Promise<void> {
     if (isTauriRuntime()) return tauriInvoke("preview_overlay");
+  },
+
+  /** Writes a backup JSON to Documents and returns its path (browser preview: downloads it). */
+  async exportBackup(): Promise<string> {
+    if (isTauriRuntime()) return tauriInvoke("export_backup");
+    const blob = new Blob(
+      [JSON.stringify({ format: "betterwispr-backup", version: 1, exportedAt: new Date().toISOString(), settings: { ...previewSettings, byok: { ...previewSettings.byok, apiKey: "" } }, vocabulary: previewVocab, appStyles: previewStyles }, null, 2)],
+      { type: "application/json" },
+    );
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "BetterWispr-backup.json";
+    a.click();
+    return "Downloads/BetterWispr-backup.json";
+  },
+
+  /** Imports vocabulary + styles and returns the backup's settings (not yet saved). */
+  async importBackup(json: string): Promise<AppSettings> {
+    if (isTauriRuntime()) return tauriInvoke("import_backup", { json });
+    const data = JSON.parse(json);
+    if (data?.format !== "betterwispr-backup") throw new Error("That file isn't a BetterWispr backup.");
+    return { ...previewSettings, ...data.settings, onboardingCompleted: true };
+  },
+
+  async pasteLast(): Promise<void> {
+    if (isTauriRuntime()) return tauriInvoke("paste_last");
+  },
+
+  async playChime(volume: number): Promise<void> {
+    if (isTauriRuntime()) return tauriInvoke("play_chime", { volume });
+    // Browser preview: approximate the bell with WebAudio.
+    const ctx = new AudioContext();
+    [660, 990].forEach((f, i) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.frequency.value = f;
+      g.gain.value = (volume / 100) * 0.15;
+      o.connect(g).connect(ctx.destination);
+      o.start(ctx.currentTime + i * 0.06);
+      o.stop(ctx.currentTime + i * 0.06 + 0.08);
+    });
   },
 
   async getShortcutsPaused(): Promise<boolean> {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Keyboard, Pipette } from "lucide-react";
+import { Check, ImagePlus, Keyboard, Pipette, X } from "lucide-react";
 import { api } from "../tauriApi";
 import type { AppSettings, OverlayStyle, OverlayTheme } from "../types";
 import { ACCENT_PRESETS, PET_PRESETS, contrastText, formatShortcut, shortcutFromEvent } from "../customization";
@@ -74,7 +74,20 @@ export function OverlayPreview({ look, shortcut, compact }: { look: OverlayLook;
 }
 
 /** Click, then press any combo. Global shortcuts are paused while recording so the old one doesn't fire. */
-export function ShortcutRecorder({ value, onChange }: { value: string; onChange: (shortcut: string) => void }) {
+const DEFAULT_SUGGESTIONS = ["Alt+Space", "Control+Space", "Control+Shift+Space", "F8", "Alt+KeyD"];
+
+export function ShortcutRecorder({
+  value,
+  onChange,
+  suggestions = DEFAULT_SUGGESTIONS,
+  allowClear = false,
+}: {
+  value: string;
+  onChange: (shortcut: string) => void;
+  suggestions?: string[];
+  /** Adds an "Off" chip and shows "Off" for an empty value. */
+  allowClear?: boolean;
+}) {
   const [recording, setRecording] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
   const onChangeRef = useRef(onChange);
@@ -129,14 +142,25 @@ export function ShortcutRecorder({ value, onChange }: { value: string; onChange:
           {recording ? (
             <span className="text-[13px] text-ink">Press your new shortcut… <span className="text-faint">(Esc to cancel)</span></span>
           ) : (
-            <span className="font-mono-code text-[12.5px] text-ink truncate">{formatShortcut(value)}</span>
+            <span className="font-mono-code text-[12.5px] text-ink truncate">{value ? formatShortcut(value) : "Off"}</span>
           )}
         </span>
         <span className="text-[11.5px] text-muted shrink-0">{recording ? "Listening" : "Change"}</span>
       </button>
       {hint && <p className="mt-1.5 text-[12px] text-warn">{hint}</p>}
       <div className="mt-2 flex flex-wrap gap-1.5">
-        {["Alt+Space", "Control+Space", "Control+Shift+Space", "F8", "Alt+KeyD"].map((s) => (
+        {allowClear && (
+          <button
+            type="button"
+            onClick={() => onChange("")}
+            className={`px-2 py-0.5 rounded-md border text-[11px] ${
+              value === "" ? "border-ink bg-ink text-on-ink" : "border-line bg-surface text-ink-soft hover:border-ink"
+            }`}
+          >
+            Off
+          </button>
+        )}
+        {suggestions.map((s) => (
           <button
             key={s}
             type="button"
@@ -153,13 +177,42 @@ export function ShortcutRecorder({ value, onChange }: { value: string; onChange:
   );
 }
 
-type LookPatch = Partial<Pick<AppSettings, "overlayStyle" | "overlayTheme" | "accentColor" | "pet">>;
+type LookPatch = Partial<Pick<AppSettings, "overlayStyle" | "overlayTheme" | "accentColor" | "pet" | "petImage">>;
+
+/** Reads an image file and downscales it to a 96px square PNG data URL (center-cropped). */
+async function fileToPetImage(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Couldn't read that image."));
+      el.src = url;
+    });
+    const size = 96;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable");
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const sx = (img.naturalWidth - side) / 2;
+    const sy = (img.naturalHeight - side) / 2;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+    return canvas.toDataURL("image/png");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 /** Style, theme, accent color and pet pickers. */
 export function AppearancePicker({ look, onChange }: { look: OverlayLook; onChange: (patch: LookPatch) => void }) {
   const [customPet, setCustomPet] = useState("");
   const isPresetAccent = ACCENT_PRESETS.includes(look.accent.toUpperCase());
   const isPresetPet = look.pet === "" || PET_PRESETS.some((p) => p.emoji === look.pet);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const hasImage = !!look.petImage;
 
   return (
     <div className="space-y-5">
@@ -227,11 +280,11 @@ export function AppearancePicker({ look, onChange }: { look: OverlayLook; onChan
 
       <Field label="Pet buddy" hint="Lives in your overlay and reacts while you talk.">
         <div className="grid grid-cols-9 gap-1.5">
-          <PetButton selected={look.pet === ""} onClick={() => onChange({ pet: "" })} label="None">
+          <PetButton selected={!hasImage && look.pet === ""} onClick={() => onChange({ pet: "", petImage: "" })} label="None">
             <span className="text-[11px] text-muted">None</span>
           </PetButton>
           {PET_PRESETS.map((p) => (
-            <PetButton key={p.emoji} selected={look.pet === p.emoji} onClick={() => onChange({ pet: p.emoji })} label={p.name}>
+            <PetButton key={p.emoji} selected={!hasImage && look.pet === p.emoji} onClick={() => onChange({ pet: p.emoji, petImage: "" })} label={p.name}>
               <span className="text-[20px] leading-none">{p.emoji}</span>
             </PetButton>
           ))}
@@ -241,7 +294,7 @@ export function AppearancePicker({ look, onChange }: { look: OverlayLook; onChan
             value={customPet || (!isPresetPet ? look.pet : "")}
             onChange={(e) => setCustomPet(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && customPet.trim()) onChange({ pet: firstGrapheme(customPet.trim()) });
+              if (e.key === "Enter" && customPet.trim()) onChange({ pet: firstGrapheme(customPet.trim()), petImage: "" });
             }}
             placeholder="Any emoji: 🦦 🐉 🦩 🐳 🌵 👾  (Win + . opens the emoji panel)"
             className="flex-1 h-9 px-3 rounded-lg bg-canvas border border-line text-[13px] focus:outline-none focus:border-ink"
@@ -249,12 +302,53 @@ export function AppearancePicker({ look, onChange }: { look: OverlayLook; onChan
           <button
             type="button"
             disabled={!customPet.trim()}
-            onClick={() => onChange({ pet: firstGrapheme(customPet.trim()) })}
+            onClick={() => onChange({ pet: firstGrapheme(customPet.trim()), petImage: "" })}
             className="h-9 px-3 rounded-lg bg-ink text-on-ink text-[12.5px] font-medium disabled:opacity-40"
           >
             Use
           </button>
         </div>
+        <div className="mt-2.5 flex items-center gap-2.5">
+          <label
+            className={`h-9 pl-2 pr-3 rounded-lg border flex items-center gap-2 cursor-pointer text-[12.5px] font-medium ${
+              hasImage ? "border-ink bg-canvas" : "border-line hover:border-ink"
+            }`}
+          >
+            {hasImage ? (
+              <img src={look.petImage} alt="" className="h-6 w-6 rounded-full object-cover" />
+            ) : (
+              <ImagePlus className="h-4 w-4 text-muted" />
+            )}
+            {hasImage ? "Change picture" : "Upload your own pet picture"}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="sr-only"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                try {
+                  setImageError(null);
+                  onChange({ petImage: await fileToPetImage(file) });
+                } catch (err) {
+                  setImageError(err instanceof Error ? err.message : "Couldn't use that image.");
+                }
+              }}
+            />
+          </label>
+          {hasImage && (
+            <button
+              type="button"
+              onClick={() => onChange({ petImage: "" })}
+              className="h-9 px-2.5 rounded-lg border border-line text-[12px] text-muted hover:text-ink hover:border-ink flex items-center gap-1"
+            >
+              <X className="h-3.5 w-3.5" /> Remove
+            </button>
+          )}
+          <span className="text-[11.5px] text-faint">Cropped to a circle; your real cat works great.</span>
+        </div>
+        {imageError && <p className="mt-1.5 text-[12px] text-danger">{imageError}</p>}
       </Field>
     </div>
   );

@@ -19,14 +19,19 @@ export interface OverlayLook {
   theme: OverlayTheme;
   accent: string;
   pet: string;
+  /** Optional uploaded pet picture (data URL); wins over the emoji. */
+  petImage?: string;
 }
 
-export function lookFromSettings(s: Pick<AppSettings, "overlayStyle" | "overlayTheme" | "accentColor" | "pet">): OverlayLook {
+export function lookFromSettings(
+  s: Pick<AppSettings, "overlayStyle" | "overlayTheme" | "accentColor" | "pet"> & Partial<Pick<AppSettings, "petImage">>,
+): OverlayLook {
   return {
     style: s.overlayStyle ?? "capsule",
     theme: s.overlayTheme ?? "dark",
     accent: s.accentColor || "#10B981",
     pet: s.pet ?? "",
+    petImage: s.petImage ?? "",
   };
 }
 
@@ -41,6 +46,7 @@ export function Capsule() {
   const [look, setLook] = useState<OverlayLook>({ style: "capsule", theme: "dark", accent: "#10B981", pet: "" });
   const [shortcut, setShortcut] = useState("Alt+Space");
   const [showPartials, setShowPartials] = useState(true);
+  const [opacity, setOpacity] = useState(100);
 
   useEffect(() => {
     document.documentElement.classList.add("capsule-mode");
@@ -50,6 +56,7 @@ export function Capsule() {
       setLook(lookFromSettings(s));
       setShortcut(s.shortcut);
       setShowPartials(s.showCapsulePartials);
+      setOpacity(s.overlayOpacity ?? 100);
     };
     api.getSettings().then(applySettings).catch(() => {});
     listenEvent<AppSettings>("settings://updated", applySettings).then((fn) => unlisteners.push(fn));
@@ -76,6 +83,7 @@ export function Capsule() {
       className={`h-screen w-screen flex justify-center bg-transparent select-none overflow-hidden ${
         look.style === "notch" ? "items-start" : "items-center p-1"
       }`}
+      style={{ opacity: Math.min(100, Math.max(30, opacity)) / 100 }}
     >
       <OverlayPill
         look={look}
@@ -151,7 +159,15 @@ export function OverlayPill({ look, phase, bars, seconds, shortcut, partial, app
         : "0 8px 28px rgba(0,0,0,0.25)",
   };
 
-  const pet = look.pet ? (
+  const pet = look.petImage ? (
+    <img
+      src={look.petImage}
+      alt=""
+      aria-hidden
+      draggable={false}
+      className={`pet ${PET_ANIMATION[phase]} h-[22px] w-[22px] rounded-full object-cover shrink-0`}
+    />
+  ) : look.pet ? (
     <span className={`pet ${PET_ANIMATION[phase]} text-[17px] leading-none shrink-0`} aria-hidden>
       {look.pet}
     </span>

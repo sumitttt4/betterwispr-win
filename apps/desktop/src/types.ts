@@ -10,6 +10,16 @@ export type OverlayTheme = "dark" | "light";
 
 export type AppTheme = "system" | "light" | "dark";
 
+export type OverlayMonitor = "cursor" | "primary";
+
+export interface AppBehavior {
+  appExe: string;
+  disabled: boolean;
+  pressEnter: boolean;
+  typeText: boolean;
+  skipHistory: boolean;
+}
+
 export interface ByokConfig {
   enabled: boolean;
   provider: "openai" | "sarvam" | "smallest";
@@ -33,9 +43,27 @@ export interface AppSettings {
   appTheme: AppTheme;
   accentColor: string;
   pet: string;
+  petImage: string;
   launchAtLogin: boolean;
   launchMinimized: boolean;
   onboardingCompleted: boolean;
+  cancelWithEscape: boolean;
+  pasteLastShortcut: string;
+  silenceAutoStopMs: number;
+  maxRecordingSecs: number;
+  soundCues: boolean;
+  soundVolume: number;
+  addTrailingSpace: boolean;
+  numbersAsDigits: boolean;
+  spokenEmoji: boolean;
+  translateToEnglish: boolean;
+  appBehaviors: AppBehavior[];
+  saveHistory: boolean;
+  historyRetentionDays: number;
+  overlayMonitor: OverlayMonitor;
+  overlayOffset: number;
+  overlayOpacity: number;
+  overlayHoldMs: number;
   ollamaUrl: string;
   ollamaModel: string;
   byok: ByokConfig;
