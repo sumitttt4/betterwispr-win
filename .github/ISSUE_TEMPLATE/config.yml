@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Download the latest release
+    url: https://github.com/sumitttt4/betterwispr-win/releases/latest
+    about: Installers for Windows 10 / 11 (x64)

@@ -525,7 +525,7 @@ export function PrivacySection({
             </button>
             <button
               type="button"
-              onClick={() => api.openProjectUrl("https://github.com/sumitttt4/betterwispr-win/issues/new")}
+              onClick={() => api.openProjectUrl("https://github.com/sumitttt4/betterwispr-win/issues/new?template=bug_report.yml")}
               className="h-9 px-3 rounded-lg border border-line text-[12.5px] font-medium hover:border-ink"
             >
               Report an issue

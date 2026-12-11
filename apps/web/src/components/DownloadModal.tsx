@@ -3,13 +3,9 @@
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Code2, Download, ExternalLink, Github, X } from "lucide-react";
+import { useLatestRelease } from "@/lib/release";
 
 export const REPO_URL = "https://github.com/sumitttt4/betterwispr-win";
-export const RELEASE_TAG_URL = "https://github.com/sumitttt4/betterwispr-win/releases/tag/v0.2.0";
-export const DIRECT_EXE_URL =
-  "https://github.com/sumitttt4/betterwispr-win/releases/download/v0.2.0/BetterWispr_0.2.0_x64-setup.exe";
-export const DIRECT_MSI_URL =
-  "https://github.com/sumitttt4/betterwispr-win/releases/download/v0.2.0/BetterWispr_0.2.0_x64_en-US.msi";
 
 interface DownloadModalProps {
   open: boolean;
@@ -27,6 +23,7 @@ export function triggerDirectDownload(url: string) {
 }
 
 export function DownloadModal({ open, onClose }: DownloadModalProps) {
+  const release = useLatestRelease();
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -83,7 +80,7 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
             <p className="text-[14px] leading-relaxed text-muted mt-2">
               Your Windows installer{" "}
               <span className="font-mono-code text-[12.5px] text-fg">
-                BetterWispr_0.2.0_x64-setup.exe
+                {release.exeName}
               </span>{" "}
               is downloading now (bundled offline speech runtimes included).
             </p>
@@ -91,15 +88,15 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
             {/* Quick Start Steps */}
             <ol className="mt-5 p-4 rounded-xl bg-canvas border border-fg/[0.08] space-y-2.5 text-[13px] text-fg-soft">
               <li className="flex items-start gap-2.5">
-                <span className="font-mono-code text-[11px] text-[#4F7CFF] mt-0.5">01</span>
+                <span className="font-mono-code text-[11px] text-live mt-0.5">01</span>
                 <span>Run the installer and launch BetterWispr from your Start Menu.</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="font-mono-code text-[11px] text-[#4F7CFF] mt-0.5">02</span>
+                <span className="font-mono-code text-[11px] text-live mt-0.5">02</span>
                 <span>Pick Notch or Capsule, then download Parakeet TDT v3 (about 640 MB) once for offline dictation.</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="font-mono-code text-[11px] text-[#4F7CFF] mt-0.5">03</span>
+                <span className="font-mono-code text-[11px] text-live mt-0.5">03</span>
                 <span>
                   Hold{" "}
                   <kbd className="font-mono-code text-[11.5px] px-1.5 py-0.5 rounded bg-surface-2 border border-fg/10 text-fg">
@@ -110,10 +107,16 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
               </li>
             </ol>
 
+            <p className="mt-3 text-[12.5px] leading-relaxed text-muted">
+              <span className="text-fg font-medium">Seeing “Windows protected your PC”?</span> The installer
+              isn&apos;t code-signed yet. Click <span className="text-fg">More info</span>, then{" "}
+              <span className="text-fg">Run anyway</span>. You can check what it does in the source first.
+            </p>
+
             {/* Open-Source Inspection & Source Code Actions */}
             <div className="mt-5 p-4 rounded-xl bg-surface-3 border border-fg/[0.08]">
               <div className="flex items-center gap-2 text-[13px] font-medium text-fg">
-                <Code2 className="h-4 w-4 text-[#4F7CFF]" />
+                <Code2 className="h-4 w-4 text-live" />
                 100% Open Source (Apache 2.0)
               </div>
               <p className="text-[12.5px] text-muted mt-1 leading-relaxed">
@@ -131,12 +134,12 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
                   View Source Code
                 </a>
                 <a
-                  href={RELEASE_TAG_URL}
+                  href={release.tagUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-canvas border border-fg/15 text-fg text-[13px] font-medium hover:border-fg/35 transition-colors"
                 >
-                  Release v0.2.0
+                  Release v{release.version}
                   <ExternalLink className="h-3.5 w-3.5 text-muted" />
                 </a>
               </div>
@@ -146,7 +149,7 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
             <div className="mt-5 pt-4 border-t border-fg/[0.08] flex flex-wrap items-center justify-between gap-3 text-[12px] text-muted">
               <button
                 type="button"
-                onClick={() => triggerDirectDownload(DIRECT_EXE_URL)}
+                onClick={() => triggerDirectDownload(release.exeUrl)}
                 className="inline-flex items-center gap-1.5 text-fg hover:underline underline-offset-4 cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
@@ -154,7 +157,7 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
               </button>
               <button
                 type="button"
-                onClick={() => triggerDirectDownload(DIRECT_MSI_URL)}
+                onClick={() => triggerDirectDownload(release.msiUrl)}
                 className="hover:text-fg underline underline-offset-4 cursor-pointer"
               >
                 Download .msi installer

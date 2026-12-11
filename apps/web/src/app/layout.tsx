@@ -3,10 +3,17 @@ import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 
+const TITLE = "BetterWispr for Windows - Speak it messy. Send it clean.";
+const DESCRIPTION =
+  "Free, open-source (Apache 2.0), zero-account offline voice dictation for Windows. Hold Alt + Space in any app, speak naturally, and release to paste clean, app-styled text.";
+
 export const metadata: Metadata = {
-  title: "BetterWispr for Windows - Speak it messy. Send it clean.",
-  description:
-    "Free, open-source (Apache 2.0), zero-account offline voice dictation for Windows. Hold Alt + Space in any app, speak naturally, and release to paste clean, app-styled text.",
+  // Set NEXT_PUBLIC_SITE_URL (e.g. https://betterwispr.app) at build time so link previews get absolute URLs.
+  metadataBase: process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL) : undefined,
+  title: TITLE,
+  description: DESCRIPTION,
+  openGraph: { type: "website", siteName: "BetterWispr for Windows", title: TITLE, description: DESCRIPTION },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
 export default function RootLayout({

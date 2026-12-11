@@ -2,13 +2,8 @@
 
 import { useState } from "react";
 import { Check, Download, Github } from "lucide-react";
-import {
-  DIRECT_EXE_URL,
-  DownloadModal,
-  RELEASE_TAG_URL,
-  REPO_URL,
-  triggerDirectDownload,
-} from "@/components/DownloadModal";
+import { DownloadModal, REPO_URL, triggerDirectDownload } from "@/components/DownloadModal";
+import { useLatestRelease } from "@/lib/release";
 import { HeroCapsuleSimulator } from "@/components/HeroCapsuleSimulator";
 import { CoreFeatures } from "@/components/CoreFeatures";
 import { SetupAndFaq } from "@/components/SetupAndFaq";
@@ -18,9 +13,10 @@ import { WindowsLogo } from "@/components/WindowsLogo";
 
 export default function HomePage() {
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
+  const release = useLatestRelease();
 
   function handleDownloadClick() {
-    triggerDirectDownload(DIRECT_EXE_URL);
+    triggerDirectDownload(release.exeUrl);
     setDownloadModalOpen(true);
   }
 
@@ -193,7 +189,7 @@ export default function HomePage() {
               <a href={REPO_URL} target="_blank" rel="noreferrer" className="hover:text-fg transition-colors">
                 GitHub
               </a>
-              <a href={RELEASE_TAG_URL} target="_blank" rel="noreferrer" className="hover:text-fg transition-colors">
+              <a href={release.tagUrl} target="_blank" rel="noreferrer" className="hover:text-fg transition-colors">
                 Releases
               </a>
               <a

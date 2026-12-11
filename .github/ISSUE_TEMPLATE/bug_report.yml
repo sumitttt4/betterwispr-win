@@ -1,0 +1,32 @@
+name: Bug report
+description: Something isn't working as expected
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Which app were you dictating into?
+      placeholder: e.g. Slack, Outlook, VS Code, Windows Terminal
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: In BetterWispr open Settings → Privacy & Backup → Copy diagnostics, then paste here. It contains no API keys and no dictations.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows version
+      options:
+        - Windows 11
+        - Windows 10
+        - Other
