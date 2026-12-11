@@ -24,6 +24,7 @@ import { formatShortcut } from "../customization";
 import { lookFromSettings } from "./Capsule";
 import { CatMark } from "./CatMark";
 import { AppThemePicker, AppearancePicker, OverlayPreview, ShortcutRecorder, Toggle } from "./Customize";
+import { AppRulesSection, OutputSection, OverlayPlacement, PrivacySection, RecordingSection, ShortcutExtras } from "./SettingsControls";
 import type {
   AppSettings,
   AppStyleRule,
@@ -1099,7 +1100,7 @@ export function Dashboard({
             <div>
               <h1 className="font-display text-[34px] leading-none text-ink">Settings</h1>
               <p className="text-[13.5px] text-muted mt-1.5">
-                Configure global hotkeys, audio capture, 3-tier cleanup, and optional BYOK endpoints.
+                Hotkeys, recording, output, per-app rules, the overlay, privacy and backups.
               </p>
             </div>
 
@@ -1134,7 +1135,10 @@ export function Dashboard({
                   </select>
                 </div>
               </div>
+              <ShortcutExtras settings={settings} save={handleSaveSettings} />
             </section>
+
+            <RecordingSection settings={settings} save={handleSaveSettings} />
 
             {/* Cleanup Mode */}
             <section className="bg-surface border border-line rounded-xl p-5 space-y-4">
@@ -1193,6 +1197,9 @@ export function Dashboard({
               )}
             </section>
 
+            <OutputSection settings={settings} save={handleSaveSettings} />
+            <AppRulesSection settings={settings} save={handleSaveSettings} />
+
             {/* Appearance: overlay position, theme, accent and pet */}
             <section className="bg-surface border border-line rounded-xl p-5 space-y-4">
               <div className="flex items-start justify-between gap-4">
@@ -1237,6 +1244,7 @@ export function Dashboard({
                   label="Show live captions"
                 />
               </div>
+              <OverlayPlacement settings={settings} save={handleSaveSettings} />
             </section>
 
             {/* Startup */}
@@ -1305,6 +1313,8 @@ export function Dashboard({
                 />
               </label>
             </section>
+
+            <PrivacySection settings={settings} save={handleSaveSettings} onImported={refreshAll} />
 
             {/* Optional BYOK Cloud Fallback */}
             <section className="bg-surface border border-line rounded-xl p-5 space-y-4">

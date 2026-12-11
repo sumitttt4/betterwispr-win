@@ -578,11 +578,17 @@ function WritingStep({ draft, patch }: StepProps) {
 // ------------------------------------------------------------------ 6. startup
 
 function StartupStep({ draft, patch }: StepProps) {
-  const rows: { key: "launchAtLogin" | "launchMinimized" | "showCapsulePartials" | "restoreClipboard"; title: string; desc: string }[] = [
+  const rows: {
+    key: "launchAtLogin" | "launchMinimized" | "showCapsulePartials" | "restoreClipboard" | "soundCues" | "cancelWithEscape";
+    title: string;
+    desc: string;
+  }[] = [
     { key: "launchAtLogin", title: "Start BetterWispr when I sign in to Windows", desc: "So your shortcut is always ready." },
     { key: "launchMinimized", title: "Start quietly in the system tray", desc: "No window on startup; open it from the tray icon." },
     { key: "showCapsulePartials", title: "Show live captions while I talk", desc: "Words appear in the overlay as you speak (Parakeet)." },
     { key: "restoreClipboard", title: "Put my clipboard back after pasting", desc: "Whatever you had copied is restored after the text is pasted." },
+    { key: "soundCues", title: "Play a soft chime when recording starts and stops", desc: "Handy when you're not looking at the screen." },
+    { key: "cancelWithEscape", title: "Press Esc to cancel a dictation", desc: "Throws the recording away without pasting." },
   ];
   return (
     <div>

@@ -1,7 +1,9 @@
 pub mod audio;
 pub mod cleanup;
+pub mod formatting;
 pub mod injector;
 pub mod meeting;
+pub mod sounds;
 pub mod storage;
 pub mod transcribe;
 
@@ -10,18 +12,18 @@ use chrono::Utc;
 use cleanup::{count_words, run_cleanup, CleanupMode, CleanupResult, VocabularyEntry};
 use directories::ProjectDirs;
 use injector::{
-    copy_to_clipboard, inject_text, resolve_foreground_context, suppress_alt_menu_activation,
-    AppStyleRule, AppToneStyle, ForegroundContext, InjectionOutcome,
+    copy_to_clipboard, inject_text_with, resolve_foreground_context, suppress_alt_menu_activation,
+    AppStyleRule, AppToneStyle, ForegroundContext, InjectOptions, InjectionOutcome,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
     Arc, Mutex,
 };
 use meeting::{summarize_meeting_local, MeetingCaptureHandle, MeetingStatusEvent};
 use storage::{
-    AppSettings, InsightsSummary, MeetingNoteRecord, MeetingSegment, OverlayStyle,
+    AppSettings, InsightsSummary, MeetingNoteRecord, MeetingSegment, OverlayMonitor, OverlayStyle,
     ShortcutTriggerMode, Storage, TranscriptRecord,
 };
 use tauri::menu::{Menu, MenuItem};
@@ -29,6 +31,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WindowEvent, Wry,
 };
+use sounds::Cue;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use transcribe::{
     delete_model_files, download_model_file, find_runtime, list_model_catalog, runtime_kind_for,
@@ -57,6 +60,10 @@ pub struct AppState {
     pub active_context: Mutex<Option<ForegroundContext>>,
     pub shortcuts_paused: AtomicBool,
     pub is_listening: AtomicBool,
+    /// Last text we pasted, for the "paste last dictation" shortcut.
+    pub last_text: Mutex<Option<String>>,
+    /// Increments per recording so a stale auto-stop timer can't end a newer one.
+    pub capture_seq: AtomicU64,
 }
 
 impl AppState {
@@ -80,6 +87,8 @@ impl AppState {
             active_context: Mutex::new(None),
             shortcuts_paused: AtomicBool::new(false),
             is_listening: AtomicBool::new(false),
+            last_text: Mutex::new(None),
+            capture_seq: AtomicU64::new(0),
         }
     }
 }
@@ -102,17 +111,23 @@ fn overlay_window_size(style: OverlayStyle) -> (f64, f64) {
 /// (falling back to the overlay's current / primary monitor):
 /// - Capsule: bottom-center of the monitor's work area (above the taskbar)
 /// - Notch: flush against the top edge, horizontally centered
-fn position_overlay(app: &AppHandle, style: OverlayStyle) {
+fn position_overlay(app: &AppHandle, settings: &AppSettings) {
+    let style = settings.overlay_style;
     let Some(overlay) = app.get_webview_window("capsule") else {
         return;
     };
 
-    let monitor = app
-        .cursor_position()
-        .ok()
-        .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
-        .or_else(|| overlay.current_monitor().ok().flatten())
-        .or_else(|| app.primary_monitor().ok().flatten());
+    let under_cursor = || {
+        app.cursor_position()
+            .ok()
+            .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
+    };
+    let monitor = match settings.overlay_monitor {
+        OverlayMonitor::Cursor => under_cursor(),
+        OverlayMonitor::Primary => app.primary_monitor().ok().flatten(),
+    }
+    .or_else(|| overlay.current_monitor().ok().flatten())
+    .or_else(|| app.primary_monitor().ok().flatten());
     let Some(monitor) = monitor else {
         return;
     };
@@ -127,21 +142,26 @@ fn position_overlay(app: &AppHandle, style: OverlayStyle) {
     let mon_pos = monitor.position();
     let mon_size = monitor.size();
 
+    // User offset moves the overlay away from its edge (capsule up, notch down).
+    let offset = (settings.overlay_offset as f64 * scale).round() as i32;
     let (x, y) = match style {
         OverlayStyle::Capsule => {
-            let margin_bottom = (28.0 * scale) as i32;
+            let margin_bottom = (28.0 * scale) as i32 + offset;
             (
                 area.position.x + (area.size.width as i32 - phys_w) / 2,
                 area.position.y + area.size.height as i32 - phys_h - margin_bottom,
             )
         }
-        OverlayStyle::Notch => (mon_pos.x + (mon_size.width as i32 - phys_w) / 2, mon_pos.y),
+        OverlayStyle::Notch => (
+            mon_pos.x + (mon_size.width as i32 - phys_w) / 2,
+            mon_pos.y + offset.max(0),
+        ),
     };
     let _ = overlay.set_position(PhysicalPosition::new(x, y));
 }
 
-fn show_capsule_no_focus(app: &AppHandle, style: OverlayStyle) {
-    position_overlay(app, style);
+fn show_capsule_no_focus(app: &AppHandle, settings: &AppSettings) {
+    position_overlay(app, settings);
     if let Some(capsule) = app.get_webview_window("capsule") {
         let _ = capsule.set_focusable(false);
         let _ = capsule.set_always_on_top(true);
@@ -218,11 +238,14 @@ fn build_engine(state: &AppState, settings: &AppSettings) -> Box<dyn Transcripti
             state.models_dir.join("whisper-small-en.bin"),
             runner,
         )),
-        _ => Box::new(WhisperEngine::new(
-            "whisper-large-v3-turbo",
-            state.models_dir.join("whisper-large-v3-turbo.bin"),
-            runner,
-        )),
+        _ => Box::new(
+            WhisperEngine::new(
+                "whisper-large-v3-turbo",
+                state.models_dir.join("whisper-large-v3-turbo.bin"),
+                runner,
+            )
+            .with_translate(settings.translate_to_english),
+        ),
     }
 }
 
@@ -238,6 +261,58 @@ fn emit_status(app: &AppHandle, payload: DictationStatusPayload) {
     let _ = app.emit("dictation://status", payload);
 }
 
+fn status(phase: &str) -> DictationStatusPayload {
+    DictationStatusPayload {
+        phase: phase.into(),
+        partial_text: String::new(),
+        message: None,
+        app_exe: None,
+        style: None,
+    }
+}
+
+fn error_status(message: impl Into<String>) -> DictationStatusPayload {
+    DictationStatusPayload {
+        message: Some(message.into()),
+        ..status("error")
+    }
+}
+
+fn pretty_app_name(exe: &str) -> String {
+    let base = exe.trim_end_matches(".exe").trim_end_matches(".EXE");
+    let mut chars = base.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
+        None => exe.to_string(),
+    }
+}
+
+/// Speech level (0-1, as reported by the meter) treated as "you're talking".
+const VOICE_LEVEL: f32 = 0.06;
+const CANCEL_KEY: &str = "Escape";
+
+/// While recording, Esc cancels. Registered only for the duration of a recording so Esc
+/// works normally in every other app the rest of the time.
+fn arm_cancel_key(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let _ = handle
+            .global_shortcut()
+            .on_shortcut(CANCEL_KEY, |app_handle, _shortcut, event| {
+                if event.state() == ShortcutState::Pressed {
+                    cancel_capture(app_handle.clone());
+                }
+            });
+    });
+}
+
+fn disarm_cancel_key(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let _ = handle.global_shortcut().unregister(CANCEL_KEY);
+    });
+}
+
 fn begin_capture(app: &AppHandle, state: &AppState) -> Result<(), String> {
     if state.is_listening.swap(true, Ordering::SeqCst) {
         return Ok(());
@@ -249,13 +324,31 @@ fn begin_capture(app: &AppHandle, state: &AppState) -> Result<(), String> {
         .unwrap_or_else(|_| AppSettings::default());
     let rules = state.storage.list_app_styles().unwrap_or_default();
     let fg_ctx = resolve_foreground_context(&rules);
-    if let Ok(mut guard) = state.active_context.lock() {
-        *guard = Some(fg_ctx.clone());
-    }
 
     // Must run while the hotkey's Alt is still held down (see injector docs).
     suppress_alt_menu_activation();
-    show_capsule_no_focus(app, settings.overlay_style);
+
+    // Per-app switch: dictation turned off for this app.
+    if settings.behavior_for(&fg_ctx.exe_name).disabled {
+        state.is_listening.store(false, Ordering::SeqCst);
+        show_capsule_no_focus(app, &settings);
+        emit_status(
+            app,
+            error_status(format!(
+                "Dictation is off in {}",
+                pretty_app_name(&fg_ctx.exe_name)
+            )),
+        );
+        hide_capsule_delayed(app.clone(), 1400);
+        return Ok(());
+    }
+
+    if let Ok(mut guard) = state.active_context.lock() {
+        *guard = Some(fg_ctx.clone());
+    }
+    let seq = state.capture_seq.fetch_add(1, Ordering::SeqCst) + 1;
+
+    show_capsule_no_focus(app, &settings);
     emit_status(
         app,
         DictationStatusPayload {
@@ -266,40 +359,83 @@ fn begin_capture(app: &AppHandle, state: &AppState) -> Result<(), String> {
             style: Some(fg_ctx.style),
         },
     );
+    if settings.sound_cues {
+        sounds::play(Cue::Start, settings.sound_volume);
+    }
 
+    // Auto-stop: after N ms of silence once you've spoken, or at the length limit.
     let app_for_rms = app.clone();
+    let silence_ms = settings.silence_auto_stop_ms as u64;
+    let max_ms = settings.max_recording_secs as u64 * 1000;
+    let heard_voice = Arc::new(AtomicBool::new(false));
+    let last_voice_ms = Arc::new(AtomicU64::new(0));
+    let fired = Arc::new(AtomicBool::new(false));
     let device = if settings.input_device == "default" {
         None
     } else {
-        Some(settings.input_device)
+        Some(settings.input_device.clone())
     };
 
     match AudioCaptureHandle::start(device, move |rms_payload| {
+        let elapsed = rms_payload.elapsed_ms;
+        if rms_payload.rms >= VOICE_LEVEL {
+            heard_voice.store(true, Ordering::Relaxed);
+            last_voice_ms.store(elapsed, Ordering::Relaxed);
+        }
+        let too_long = max_ms > 0 && elapsed >= max_ms;
+        let quiet = silence_ms > 0
+            && heard_voice.load(Ordering::Relaxed)
+            && elapsed.saturating_sub(last_voice_ms.load(Ordering::Relaxed)) >= silence_ms;
         let _ = app_for_rms.emit("dictation://rms", rms_payload);
+        if (too_long || quiet) && !fired.swap(true, Ordering::SeqCst) {
+            let still_current =
+                app_for_rms.state::<AppState>().capture_seq.load(Ordering::SeqCst) == seq;
+            if still_current {
+                finish_capture_and_transcribe(app_for_rms.clone());
+            }
+        }
     }) {
         Ok(handle) => {
             if let Ok(mut rec_guard) = state.recorder.lock() {
                 *rec_guard = Some(handle);
+            }
+            if settings.cancel_with_escape {
+                arm_cancel_key(app);
             }
             Ok(())
         }
         Err(err) => {
             state.is_listening.store(false, Ordering::SeqCst);
             let msg = format!("Microphone error: {err}");
-            emit_status(
-                app,
-                DictationStatusPayload {
-                    phase: "error".into(),
-                    partial_text: String::new(),
-                    message: Some(msg.clone()),
-                    app_exe: None,
-                    style: None,
-                },
-            );
+            emit_status(app, error_status(msg.clone()));
             hide_capsule_delayed(app.clone(), 2200);
             Err(msg)
         }
     }
+}
+
+/// Throws the current recording away (Esc while recording).
+fn cancel_capture(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        if !state.is_listening.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        disarm_cancel_key(&app);
+        let handle = state.recorder.lock().ok().and_then(|mut g| g.take());
+        if let Ok(mut g) = state.active_context.lock() {
+            *g = None;
+        }
+        if let Some(h) = handle {
+            let _ = tokio::task::spawn_blocking(move || h.stop()).await;
+        }
+        let settings = state.storage.get_settings().unwrap_or_default();
+        if settings.sound_cues {
+            sounds::play(Cue::Cancel, settings.sound_volume);
+        }
+        emit_status(&app, status("idle"));
+        hide_capsule_delayed(app.clone(), 150);
+    });
 }
 
 fn finish_capture_and_transcribe(app: AppHandle) {
@@ -308,6 +444,12 @@ fn finish_capture_and_transcribe(app: AppHandle) {
         if !state.is_listening.swap(false, Ordering::SeqCst) {
             return;
         }
+        disarm_cancel_key(&app);
+
+        let settings = state
+            .storage
+            .get_settings()
+            .unwrap_or_else(|_| AppSettings::default());
 
         let handle = state
             .recorder
@@ -324,7 +466,11 @@ fn finish_capture_and_transcribe(app: AppHandle) {
                 exe_name: "unknown.exe".into(),
                 style: AppToneStyle::Work,
             });
+        let behavior = settings.behavior_for(&fg_ctx.exe_name);
 
+        if settings.sound_cues && handle.is_some() {
+            sounds::play(Cue::Stop, settings.sound_volume);
+        }
         emit_status(
             &app,
             DictationStatusPayload {
@@ -337,19 +483,15 @@ fn finish_capture_and_transcribe(app: AppHandle) {
         );
 
         let captured = match handle {
-            Some(h) => match h.stop() {
-                Ok(c) => c,
+            Some(h) => match tokio::task::spawn_blocking(move || h.stop()).await {
+                Ok(Ok(c)) => c,
+                Ok(Err(err)) => {
+                    emit_status(&app, error_status(format!("Audio stop error: {err}")));
+                    hide_capsule_delayed(app.clone(), 2000);
+                    return;
+                }
                 Err(err) => {
-                    emit_status(
-                        &app,
-                        DictationStatusPayload {
-                            phase: "error".into(),
-                            partial_text: String::new(),
-                            message: Some(format!("Audio stop error: {err}")),
-                            app_exe: None,
-                            style: None,
-                        },
-                    );
+                    emit_status(&app, error_status(format!("Audio stop error: {err}")));
                     hide_capsule_delayed(app.clone(), 2000);
                     return;
                 }
@@ -362,24 +504,11 @@ fn finish_capture_and_transcribe(app: AppHandle) {
 
         // Ignore ultra-short accidental taps (< 180ms)
         if captured.duration_ms < 180 || captured.samples_16k.len() < 1600 {
-            emit_status(
-                &app,
-                DictationStatusPayload {
-                    phase: "idle".into(),
-                    partial_text: String::new(),
-                    message: None,
-                    app_exe: None,
-                    style: None,
-                },
-            );
+            emit_status(&app, status("idle"));
             hide_capsule_delayed(app.clone(), 150);
             return;
         }
 
-        let settings = state
-            .storage
-            .get_settings()
-            .unwrap_or_else(|_| AppSettings::default());
         let vocab = state.storage.list_vocabulary().unwrap_or_default();
 
         // Dispatch to active local engine or BYOK fallback
@@ -391,32 +520,14 @@ fn finish_capture_and_transcribe(app: AppHandle) {
         {
             Ok(out) => out,
             Err(err) => {
-                emit_status(
-                    &app,
-                    DictationStatusPayload {
-                        phase: "error".into(),
-                        partial_text: String::new(),
-                        message: Some(err.to_string()),
-                        app_exe: None,
-                        style: None,
-                    },
-                );
+                emit_status(&app, error_status(err.to_string()));
                 hide_capsule_delayed(app.clone(), 3000);
                 return;
             }
         };
 
         if raw_output.text.trim().is_empty() {
-            emit_status(
-                &app,
-                DictationStatusPayload {
-                    phase: "idle".into(),
-                    partial_text: String::new(),
-                    message: None,
-                    app_exe: None,
-                    style: None,
-                },
-            );
+            emit_status(&app, status("idle"));
             hide_capsule_delayed(app.clone(), 200);
             return;
         }
@@ -431,31 +542,51 @@ fn finish_capture_and_transcribe(app: AppHandle) {
         )
         .await;
 
-        let word_count = count_words(&cleanup_res.cleaned_text);
+        let mut final_text = formatting::apply_formatting(
+            &cleanup_res.cleaned_text,
+            settings.numbers_as_digits,
+            settings.spoken_emoji,
+        );
+
+        let word_count = count_words(&final_text);
         let minutes = (captured.duration_ms as f64 / 60_000.0).max(0.01);
         let wpm = ((word_count as f64 / minutes).round() as u32).clamp(1, 400);
 
-        let record = TranscriptRecord {
-            id: uuid::Uuid::new_v4().to_string(),
-            created_at: Utc::now().to_rfc3339(),
-            raw_text: cleanup_res.raw_text.clone(),
-            cleaned_text: cleanup_res.cleaned_text.clone(),
-            app_exe: fg_ctx.exe_name.clone(),
-            style: fg_ctx.style,
-            model_id: raw_output.engine_used,
-            cleanup_mode: settings.cleanup_mode,
-            duration_ms: captured.duration_ms,
-            word_count,
-            words_cleaned: cleanup_res.words_removed,
-            wpm,
+        if settings.save_history && !behavior.skip_history {
+            let record = TranscriptRecord {
+                id: uuid::Uuid::new_v4().to_string(),
+                created_at: Utc::now().to_rfc3339(),
+                raw_text: cleanup_res.raw_text.clone(),
+                cleaned_text: final_text.clone(),
+                app_exe: fg_ctx.exe_name.clone(),
+                style: fg_ctx.style,
+                model_id: raw_output.engine_used,
+                cleanup_mode: settings.cleanup_mode,
+                duration_ms: captured.duration_ms,
+                word_count,
+                words_cleaned: cleanup_res.words_removed,
+                wpm,
+            };
+            let _ = state.storage.insert_transcript(&record);
+            let _ = state.storage.prune_history(settings.history_retention_days);
+            let _ = app.emit("dictation://transcript-saved", &record);
+        }
+
+        if let Ok(mut last) = state.last_text.lock() {
+            *last = Some(final_text.clone());
+        }
+
+        if settings.add_trailing_space && !final_text.ends_with(char::is_whitespace) {
+            final_text.push(' ');
+        }
+
+        let injection_text = final_text.clone();
+        let opts = InjectOptions {
+            restore_clipboard: settings.restore_clipboard,
+            type_text: behavior.type_text,
+            press_enter: behavior.press_enter,
         };
-
-        let _ = state.storage.insert_transcript(&record);
-        let _ = app.emit("dictation://transcript-saved", &record);
-
-        let injection_text = cleanup_res.cleaned_text.clone();
-        let restore_cb = settings.restore_clipboard;
-        let outcome = tokio::task::spawn_blocking(move || inject_text(&injection_text, restore_cb))
+        let outcome = tokio::task::spawn_blocking(move || inject_text_with(&injection_text, opts))
             .await
             .unwrap_or(InjectionOutcome::CopiedFallback {
                 reason: "Paste task interrupted".into(),
@@ -467,13 +598,13 @@ fn finish_capture_and_transcribe(app: AppHandle) {
                     &app,
                     DictationStatusPayload {
                         phase: "pasted".into(),
-                        partial_text: cleanup_res.cleaned_text,
+                        partial_text: final_text,
                         message: None,
                         app_exe: Some(fg_ctx.exe_name),
                         style: Some(fg_ctx.style),
                     },
                 );
-                hide_capsule_delayed(app.clone(), 900);
+                hide_capsule_delayed(app.clone(), settings.overlay_hold_ms as u64);
             }
             InjectionOutcome::CopiedFallback { reason } => {
                 let _ = app.emit("dictation://copied-fallback", &reason);
@@ -481,19 +612,55 @@ fn finish_capture_and_transcribe(app: AppHandle) {
                     &app,
                     DictationStatusPayload {
                         phase: "copied".into(),
-                        partial_text: cleanup_res.cleaned_text,
+                        partial_text: final_text,
                         message: Some(reason),
                         app_exe: Some(fg_ctx.exe_name),
                         style: Some(fg_ctx.style),
                     },
                 );
-                hide_capsule_delayed(app.clone(), 2200);
+                hide_capsule_delayed(app.clone(), (settings.overlay_hold_ms as u64).max(2200));
             }
         }
     });
 }
 
-fn register_shortcut(app: &AppHandle, shortcut_str: &str) -> Result<(), String> {
+/// Pastes the most recent dictation again (from this session, else the newest saved one).
+fn paste_last_dictation(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        if state.is_listening.load(Ordering::SeqCst) {
+            return;
+        }
+        let text = state
+            .last_text
+            .lock()
+            .ok()
+            .and_then(|g| g.clone())
+            .or_else(|| {
+                state
+                    .storage
+                    .list_transcripts(None, 1)
+                    .ok()
+                    .and_then(|v| v.into_iter().next())
+                    .map(|r| r.cleaned_text)
+            });
+        let settings = state.storage.get_settings().unwrap_or_default();
+        let Some(text) = text else {
+            show_capsule_no_focus(&app, &settings);
+            emit_status(&app, error_status("Nothing to paste yet"));
+            hide_capsule_delayed(app.clone(), 1400);
+            return;
+        };
+        let opts = InjectOptions {
+            restore_clipboard: settings.restore_clipboard,
+            ..Default::default()
+        };
+        let _ = tokio::task::spawn_blocking(move || inject_text_with(&text, opts)).await;
+    });
+}
+
+/// Registers the dictation shortcut and, if set, the "paste last dictation" shortcut.
+fn register_shortcuts(app: &AppHandle, shortcut_str: &str, paste_last: &str) -> Result<(), String> {
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
 
@@ -530,6 +697,16 @@ fn register_shortcut(app: &AppHandle, shortcut_str: &str) -> Result<(), String> 
     })
     .map_err(|e| format!("Failed to register global shortcut '{shortcut_str}': {e}"))?;
 
+    if !paste_last.is_empty() && !paste_last.eq_ignore_ascii_case(shortcut_str) {
+        gs.on_shortcut(paste_last, |app_handle, _shortcut, event| {
+            let state = app_handle.state::<AppState>();
+            if event.state() == ShortcutState::Pressed && !state.shortcuts_paused.load(Ordering::SeqCst) {
+                paste_last_dictation(app_handle.clone());
+            }
+        })
+        .map_err(|e| format!("Couldn't use '{paste_last}' for paste-last (is another app using it?): {e}"))?;
+    }
+
     Ok(())
 }
 
@@ -556,13 +733,16 @@ fn update_settings(
         .save_settings(&settings)
         .map_err(|e| e.to_string())?;
 
-    if prev.shortcut != settings.shortcut {
-        if let Err(err) = register_shortcut(&app, &settings.shortcut) {
-            // Keep the previous, working shortcut instead of leaving the user with none.
-            let _ = register_shortcut(&app, &prev.shortcut);
+    if prev.shortcut != settings.shortcut || prev.paste_last_shortcut != settings.paste_last_shortcut {
+        if let Err(err) = register_shortcuts(&app, &settings.shortcut, &settings.paste_last_shortcut) {
+            // Keep the previous, working shortcuts instead of leaving the user with none.
+            let _ = register_shortcuts(&app, &prev.shortcut, &prev.paste_last_shortcut);
             let _ = state.storage.save_settings(&prev);
             return Err(err);
         }
+    }
+    if prev.history_retention_days != settings.history_retention_days {
+        let _ = state.storage.prune_history(settings.history_retention_days);
     }
 
     if prev.launch_at_login != settings.launch_at_login {
@@ -734,7 +914,7 @@ async fn test_cleanup(
         .get_settings()
         .unwrap_or_else(|_| AppSettings::default());
     let vocab = state.storage.list_vocabulary().unwrap_or_default();
-    Ok(run_cleanup(
+    let mut res = run_cleanup(
         &raw_text,
         mode,
         style,
@@ -742,7 +922,13 @@ async fn test_cleanup(
         &settings.ollama_url,
         &settings.ollama_model,
     )
-    .await)
+    .await;
+    res.cleaned_text = formatting::apply_formatting(
+        &res.cleaned_text,
+        settings.numbers_as_digits,
+        settings.spoken_emoji,
+    );
+    Ok(res)
 }
 
 #[tauri::command]
@@ -957,18 +1143,89 @@ fn preview_overlay(app: AppHandle, state: State<'_, AppState>) {
         .storage
         .get_settings()
         .unwrap_or_else(|_| AppSettings::default());
-    show_capsule_no_focus(&app, settings.overlay_style);
-    emit_status(
-        &app,
-        DictationStatusPayload {
-            phase: "idle".into(),
-            partial_text: String::new(),
-            message: None,
-            app_exe: None,
-            style: None,
-        },
-    );
+    show_capsule_no_focus(&app, &settings);
+    emit_status(&app, status("idle"));
     hide_capsule_delayed(app, 2400);
+}
+
+/// Everything a user would want to move to another PC. API keys are never exported.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupData {
+    pub format: String,
+    pub version: u32,
+    pub exported_at: String,
+    pub settings: AppSettings,
+    #[serde(default)]
+    pub vocabulary: Vec<VocabularyEntry>,
+    #[serde(default)]
+    pub app_styles: Vec<AppStyleRule>,
+}
+
+const BACKUP_FORMAT: &str = "betterwispr-backup";
+
+fn build_backup(state: &AppState) -> Result<BackupData, String> {
+    let mut settings = state.storage.get_settings().map_err(|e| e.to_string())?;
+    settings.byok.api_key = String::new();
+    Ok(BackupData {
+        format: BACKUP_FORMAT.into(),
+        version: 1,
+        exported_at: Utc::now().to_rfc3339(),
+        settings,
+        vocabulary: state.storage.list_vocabulary().map_err(|e| e.to_string())?,
+        app_styles: state.storage.list_app_styles().map_err(|e| e.to_string())?,
+    })
+}
+
+/// Writes a backup JSON into the user's Documents folder and returns its path.
+#[tauri::command]
+fn export_backup(state: State<'_, AppState>) -> Result<String, String> {
+    let backup = build_backup(&state)?;
+    let dir = directories::UserDirs::new()
+        .and_then(|u| u.document_dir().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| state.models_dir.parent().unwrap_or(&state.models_dir).to_path_buf());
+    let path = dir.join(format!(
+        "BetterWispr-backup-{}.json",
+        Utc::now().format("%Y-%m-%d-%H%M")
+    ));
+    let json = serde_json::to_string_pretty(&backup).map_err(|e| e.to_string())?;
+    std::fs::write(&path, json).map_err(|e| format!("Couldn't write {}: {e}", path.display()))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Restores vocabulary and app styles from a backup and returns its settings, merged so the
+/// current API key and onboarding state are kept. The UI then saves them via update_settings
+/// (which re-registers shortcuts and validates everything).
+#[tauri::command]
+fn import_backup(state: State<'_, AppState>, json: String) -> Result<AppSettings, String> {
+    let backup: BackupData =
+        serde_json::from_str(&json).map_err(|_| "That file isn't a BetterWispr backup.".to_string())?;
+    if backup.format != BACKUP_FORMAT {
+        return Err("That file isn't a BetterWispr backup.".into());
+    }
+    for entry in &backup.vocabulary {
+        state.storage.upsert_vocabulary(entry).map_err(|e| e.to_string())?;
+    }
+    for rule in &backup.app_styles {
+        state.storage.upsert_app_style(rule).map_err(|e| e.to_string())?;
+    }
+    let current = state.storage.get_settings().unwrap_or_default();
+    let mut settings = backup.settings;
+    if settings.byok.api_key.is_empty() {
+        settings.byok.api_key = current.byok.api_key;
+    }
+    settings.onboarding_completed = current.onboarding_completed || settings.onboarding_completed;
+    Ok(settings.sanitized())
+}
+
+#[tauri::command]
+fn play_chime(volume: u8) {
+    sounds::play(Cue::Start, volume.min(100));
+}
+
+#[tauri::command]
+fn paste_last(app: AppHandle) {
+    paste_last_dictation(app);
 }
 
 #[tauri::command]
@@ -1015,7 +1272,7 @@ pub fn run() {
             if let Some(overlay) = app.get_webview_window("capsule") {
                 let _ = overlay.set_focusable(false);
             }
-            position_overlay(handle, settings.overlay_style);
+            position_overlay(handle, &settings);
 
             // Started by Windows at login, or configured to start minimized: stay in the tray
             let autostarted = std::env::args().any(|a| a == "--autostart");
@@ -1026,9 +1283,12 @@ pub fn run() {
             }
 
             // Register global shortcut (default: Alt+Space)
-            if let Err(err) = register_shortcut(handle, &settings.shortcut) {
+            if let Err(err) = register_shortcuts(handle, &settings.shortcut, &settings.paste_last_shortcut) {
                 log::warn!("{err}");
+                // Paste-last may clash with another app; keep at least dictation working.
+                let _ = register_shortcuts(handle, &settings.shortcut, "");
             }
+            let _ = app.state::<AppState>().storage.prune_history(settings.history_retention_days);
 
             // Build system tray menu: Open Dashboard, Pause Shortcuts, Quit
             let open_item =
@@ -1117,9 +1377,48 @@ pub fn run() {
             set_shortcuts_paused,
             get_shortcuts_paused,
             preview_overlay,
+            export_backup,
+            import_backup,
+            paste_last,
+            play_chime,
             start_mic_test,
             stop_mic_test,
         ])
         .run(tauri::generate_context!())
         .expect("error while running BetterWispr for Windows");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backup_roundtrips_without_api_key() {
+        let mut settings = AppSettings::default();
+        settings.byok.api_key = "sk-secret".into();
+        settings.pet = "🐱".into();
+        let mut backup = BackupData {
+            format: BACKUP_FORMAT.into(),
+            version: 1,
+            exported_at: Utc::now().to_rfc3339(),
+            settings,
+            vocabulary: vec![],
+            app_styles: vec![],
+        };
+        backup.settings.byok.api_key = String::new();
+        let json = serde_json::to_string(&backup).unwrap();
+        assert!(!json.contains("sk-secret"));
+        let parsed: BackupData = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.format, BACKUP_FORMAT);
+        assert_eq!(parsed.settings.pet, "🐱");
+        // Older backups without lists still load.
+        let minimal = format!(r#"{{"format":"{BACKUP_FORMAT}","version":1,"exportedAt":"x","settings":{{}}}}"#);
+        assert!(serde_json::from_str::<BackupData>(&minimal).is_ok());
+    }
+
+    #[test]
+    fn pretty_app_names() {
+        assert_eq!(pretty_app_name("slack.exe"), "Slack");
+        assert_eq!(pretty_app_name("1password.exe"), "1password");
+    }
 }

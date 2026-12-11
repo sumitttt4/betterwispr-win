@@ -200,7 +200,62 @@ const MODIFIER_RELEASE_TIMEOUT_MS: u64 = 1200;
 /// `enigo`, and restores the original clipboard afterwards.
 /// If input injection fails or is blocked (e.g. elevated admin window), keeps transcript in
 /// the clipboard and returns `InjectionOutcome::CopiedFallback`.
+/// How text gets into the focused app.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct InjectOptions {
+    pub restore_clipboard: bool,
+    /// Type key by key instead of pasting (for apps that block Ctrl+V).
+    pub type_text: bool,
+    /// Press Enter afterwards (send the message in chat apps).
+    pub press_enter: bool,
+}
+
 pub fn inject_text(text: &str, restore_clipboard: bool) -> InjectionOutcome {
+    inject_text_with(
+        text,
+        InjectOptions {
+            restore_clipboard,
+            ..Default::default()
+        },
+    )
+}
+
+/// Pastes (or types) `text` into the foreground app according to `opts`.
+pub fn inject_text_with(text: &str, opts: InjectOptions) -> InjectionOutcome {
+    if opts.type_text {
+        wait_for_modifiers_released(Duration::from_millis(MODIFIER_RELEASE_TIMEOUT_MS));
+        std::thread::sleep(Duration::from_millis(30));
+        let typed = Enigo::new(&Settings::default())
+            .map_err(|e| anyhow!("Enigo input driver unavailable: {e}"))
+            .and_then(|mut enigo| enigo.text(text).map_err(|e| anyhow!("Typing failed: {e}")));
+        if let Err(err) = typed {
+            let _ = copy_to_clipboard(text);
+            return InjectionOutcome::CopiedFallback {
+                reason: format!("Couldn't type the text ({err}). It's in your clipboard."),
+            };
+        }
+        if opts.press_enter {
+            press_enter();
+        }
+        return InjectionOutcome::Pasted;
+    }
+
+    let outcome = paste_via_clipboard(text, opts.restore_clipboard);
+    if opts.press_enter && matches!(outcome, InjectionOutcome::Pasted) {
+        press_enter();
+    }
+    outcome
+}
+
+fn press_enter() {
+    // Let the app finish handling the paste before sending.
+    std::thread::sleep(Duration::from_millis(60));
+    if let Ok(mut enigo) = Enigo::new(&Settings::default()) {
+        let _ = enigo.key(Key::Return, Direction::Click);
+    }
+}
+
+fn paste_via_clipboard(text: &str, restore_clipboard: bool) -> InjectionOutcome {
     let mut clipboard = match Clipboard::new() {
         Ok(c) => c,
         Err(err) => {

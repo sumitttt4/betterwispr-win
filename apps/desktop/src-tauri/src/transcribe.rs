@@ -237,6 +237,8 @@ pub struct WhisperEngine {
     pub id: String,
     pub model_path: PathBuf,
     pub runner: Option<PathBuf>,
+    /// Translate speech in any language into English text (whisper.cpp `-tr`).
+    pub translate: bool,
 }
 
 impl WhisperEngine {
@@ -245,7 +247,13 @@ impl WhisperEngine {
             id: id.to_string(),
             model_path,
             runner,
+            translate: false,
         }
+    }
+
+    pub fn with_translate(mut self, translate: bool) -> Self {
+        self.translate = translate;
+        self
     }
 
     pub fn is_ready(&self) -> bool {
@@ -287,8 +295,13 @@ impl TranscriptionEngine for WhisperEngine {
             tokio::fs::write(&tmp_wav, &wav_bytes).await?;
 
             let text = if let Some(sidecar) = self.runner.as_ref() {
-                let output = runner_command(sidecar)
-                    .args(["-m", &self.model_path.to_string_lossy(), "-l", language, "-nt", "-np", "-f"])
+                let mut cmd = runner_command(sidecar);
+                cmd.args(["-m", &self.model_path.to_string_lossy(), "-l", language, "-nt", "-np"]);
+                if self.translate {
+                    cmd.arg("-tr");
+                }
+                let output = cmd
+                    .arg("-f")
                     .arg(&tmp_wav)
                     .output()
                     .await?;
