@@ -85,3 +85,16 @@ jobs:
           releaseBody: "Offline-first local voice dictation for Windows. Download the NSIS `.exe` or `.msi` installer below."
           releaseDraft: false
           prerelease: false
+
+      - name: Publish SHA-256 checksums
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: apps/desktop/src-tauri/target/release/bundle
+        run: |
+          $version = (Get-Content ../../../tauri.conf.json -Raw | ConvertFrom-Json).version
+          $files = @(Get-ChildItem nsis/*.exe) + @(Get-ChildItem msi/*.msi)
+          $lines = $files | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
+          $lines | Set-Content SHA256SUMS.txt -Encoding ascii
+          Get-Content SHA256SUMS.txt
+          gh release upload "v$version" SHA256SUMS.txt --clobber --repo "${{ github.repository }}"

@@ -83,7 +83,7 @@ pub trait TranscriptionEngine: Send + Sync {
     ) -> BoxFuture<'a, Result<TranscriptionOutput>>;
 }
 
-/// Local Sherpa-ONNX Parakeet TDT v3 engine (fast CPU/DirectML + live partial captions).
+/// Local Sherpa-ONNX Parakeet TDT v3 engine (fast CPU + live partial captions).
 /// Which bundled speech runtime an engine needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeKind {
@@ -232,7 +232,7 @@ impl TranscriptionEngine for ParakeetEngine {
     }
 }
 
-/// Local Whisper Large v3 Turbo engine (whisper-rs / whisper.cpp with CUDA/Vulkan/DirectML).
+/// Local Whisper Large v3 Turbo engine (whisper-rs / whisper.cpp, CPU).
 pub struct WhisperEngine {
     pub id: String,
     pub model_path: PathBuf,
@@ -458,7 +458,7 @@ pub fn list_model_catalog(models_dir: &Path) -> Vec<ModelDescriptor> {
             id: "whisper-large-v3-turbo".into(),
             name: "Whisper Large v3 Turbo (Q5_0)".into(),
             engine: "whisper-rs".into(),
-            description: "High-accuracy multilingual dictation with CUDA, Vulkan, and DirectML GPU acceleration.".into(),
+            description: "High-accuracy multilingual dictation that runs on your CPU. Slower than Parakeet, but covers 99 languages.".into(),
             disk_size_mb: 574,
             ram_usage_mb: 1100,
             languages: "99 languages".into(),
@@ -473,7 +473,7 @@ pub fn list_model_catalog(models_dir: &Path) -> Vec<ModelDescriptor> {
             id: "whisper-small-en".into(),
             name: "Whisper Small English (Q5_1)".into(),
             engine: "whisper-rs".into(),
-            description: "Lightweight fallback for low-RAM laptops without a discrete GPU.".into(),
+            description: "Small, quick English-only engine for low-RAM laptops.".into(),
             disk_size_mb: 190,
             ram_usage_mb: 420,
             languages: "English".into(),

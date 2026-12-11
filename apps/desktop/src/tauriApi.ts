@@ -180,7 +180,7 @@ let previewModels: ModelDescriptor[] = [
     name: "Whisper Large v3 Turbo (Q5_0)",
     engine: "whisper-rs",
     description:
-      "High-accuracy multilingual dictation with CUDA, Vulkan, and DirectML GPU acceleration.",
+      "High-accuracy multilingual dictation that runs on your CPU. Slower than Parakeet, but covers 99 languages.",
     diskSizeMb: 574,
     ramUsageMb: 1100,
     languages: "99 languages",
@@ -194,7 +194,7 @@ let previewModels: ModelDescriptor[] = [
     id: "whisper-small-en",
     name: "Whisper Small English (Q5_1)",
     engine: "whisper-rs",
-    description: "Lightweight fallback for low-RAM laptops without a discrete GPU.",
+    description: "Small, quick English-only engine for low-RAM laptops.",
     diskSizeMb: 190,
     ramUsageMb: 420,
     languages: "English",

@@ -2,6 +2,18 @@
 
 Free, open-source (Apache 2.0), zero-account offline voice dictation for Windows. Hold `Alt + Space` in any app, speak naturally, and release to paste clean, app-styled text, with zero audio leaving your PC.
 
+## Installing on Windows
+
+Download `BetterWispr_<version>_x64-setup.exe` from [Releases](https://github.com/sumitttt4/betterwispr-win/releases/latest).
+
+New open-source apps that aren't code-signed yet can trigger Microsoft Defender SmartScreen ("Windows protected your PC"). Click **More info**, then **Run anyway**. Every release also includes `SHA256SUMS.txt`, so you can check that the file you downloaded matches the one built by GitHub Actions:
+
+```powershell
+Get-FileHash .\BetterWispr_*_x64-setup.exe -Algorithm SHA256
+```
+
+The installer is built from this repository by the public [release workflow](.github/workflows/release.yml).
+
 ## Monorepo Structure
 
 ```text

@@ -22,8 +22,15 @@ interface OnboardingProps {
   onModelsChanged: (models: ModelDescriptor[]) => void;
 }
 
-const STEPS = ["Welcome", "Microphone", "Speech engine", "Shortcut", "Look & pet", "Writing style", "Startup", "Try it"] as const;
-type StepIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+const STEPS = ["Welcome", "Microphone", "Speech engine", "Shortcut", "Look", "Writing style", "Try it"] as const;
+type StepIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+/** Background model downloads, owned by the wizard so they keep going while the user moves on. */
+interface Downloads {
+  progress: Record<string, number>;
+  errors: Record<string, string>;
+  start: (id: string) => void;
+}
 
 const SAMPLE_SPEECH = "um so i i think we should uh ship the new build comma right after lunch question mark scratch that after the standup period";
 
@@ -34,6 +41,72 @@ export function Onboarding({ settings, models, onComplete, onModelsChanged }: On
   const [error, setError] = useState<string | null>(null);
 
   const patch = (p: Partial<AppSettings>) => setDraft((d) => ({ ...d, ...p }));
+
+  // ---- model downloads (live across steps)
+  const [progress, setProgress] = useState<Record<string, number>>({});
+  const [dlErrors, setDlErrors] = useState<Record<string, string>>({});
+  const autoStarted = useRef(false);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    listenEvent<DownloadProgressEvent>("models://download-progress", (ev) =>
+      setProgress((p) => (ev.modelId in p ? { ...p, [ev.modelId]: Math.max(1, Math.round(ev.percent)) } : p)),
+    ).then((fn) => (cancelled ? fn() : (unlisten = fn)));
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
+
+  function startDownload(id: string) {
+    if (id in progress) return;
+    setProgress((p) => ({ ...p, [id]: 1 }));
+    setDlErrors((e) => ({ ...e, [id]: "" }));
+    // Pick it straight away so the choice sticks even if the user moves on mid-download.
+    setDraft((d) => ({ ...d, activeModelId: id, byok: { ...d.byok, enabled: false } }));
+    api
+      .downloadModel(id, (ev) => setProgress((p) => ({ ...p, [id]: Math.max(1, Math.round(ev.percent)) })))
+      .catch((err) => setDlErrors((e) => ({ ...e, [id]: String(err) })))
+      .finally(async () => {
+        setProgress((p) => {
+          const rest = { ...p };
+          delete rest[id];
+          return rest;
+        });
+        onModelsChanged(await api.listModels());
+      });
+  }
+  const downloads: Downloads = { progress, errors: dlErrors, start: startDownload };
+
+  // On reaching the engine step with nothing installed, fetch the recommended engine right away.
+  useEffect(() => {
+    if (step !== 2 || autoStarted.current || draft.byok.enabled) return;
+    if (models.some((m) => m.installed)) return;
+    const rec = models.find((m) => m.recommended) ?? models[0];
+    if (!rec) return;
+    autoStarted.current = true;
+    startDownload(rec.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, models]);
+
+  const activeModel = models.find((m) => m.id === draft.activeModelId);
+  const engineReady = draft.byok.enabled ? Boolean(draft.byok.apiKey.trim()) : Boolean(activeModel?.installed);
+  const enginePct = progress[draft.activeModelId];
+
+  // Enter moves forward, unless the user is typing or recording a shortcut.
+  const nextRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.defaultPrevented || e.isComposing) return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT" || el.tagName === "SELECT" || el.tagName === "BUTTON")) return;
+      e.preventDefault();
+      nextRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Preview the chosen app theme immediately while setting up.
   useEffect(() => applyAppTheme(draft.appTheme ?? "system"), [draft.appTheme]);
@@ -55,6 +128,7 @@ export function Onboarding({ settings, models, onComplete, onModelsChanged }: On
   }
 
   async function next() {
+    if (saving) return;
     if (step === STEPS.length - 1) {
       const saved = await persist({ onboardingCompleted: true });
       if (saved) onComplete(saved);
@@ -64,13 +138,15 @@ export function Onboarding({ settings, models, onComplete, onModelsChanged }: On
     setStep((s) => (s + 1) as StepIndex);
   }
 
+  nextRef.current = next;
+
   async function skipAll() {
     const saved = await persist({ onboardingCompleted: true });
     if (saved) onComplete(saved);
   }
 
   return (
-    <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
+    <div className="min-h-screen bg-canvas flex items-center justify-center p-4">
       <div className="w-full max-w-[660px] bg-surface border border-line rounded-2xl shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
         {/* header */}
         <div className="flex items-center justify-between px-8 pt-7">
@@ -92,15 +168,14 @@ export function Onboarding({ settings, models, onComplete, onModelsChanged }: On
           ))}
         </div>
 
-        <div className="px-8 pt-7 pb-2 min-h-[430px]">
-          {step === 0 && <WelcomeStep accent={draft.accentColor} pet={draft.pet} />}
+        <div key={step} className="onb-step onb-scroll px-8 pt-6 pb-6 h-[min(470px,calc(100vh-210px))] min-h-[300px] overflow-y-auto">
+          {step === 0 && <WelcomeStep accent={draft.accentColor} />}
           {step === 1 && <MicStep device={draft.inputDevice} onDevice={(inputDevice) => patch({ inputDevice })} />}
-          {step === 2 && <ModelStep draft={draft} models={models} patch={patch} onModelsChanged={onModelsChanged} />}
+          {step === 2 && <ModelStep draft={draft} models={models} patch={patch} downloads={downloads} />}
           {step === 3 && <ShortcutStep draft={draft} patch={patch} />}
           {step === 4 && <LookStep draft={draft} patch={patch} />}
           {step === 5 && <WritingStep draft={draft} patch={patch} />}
-          {step === 6 && <StartupStep draft={draft} patch={patch} />}
-          {step === 7 && <TryStep draft={draft} />}
+          {step === 6 && <TryStep draft={draft} engineReady={engineReady} enginePct={enginePct} engineName={activeModel?.name} />}
         </div>
 
         {error && (
@@ -128,6 +203,14 @@ export function Onboarding({ settings, models, onComplete, onModelsChanged }: On
               Back
             </button>
           )}
+          {step !== 2 && enginePct !== undefined && (
+            <span className="inline-flex items-center gap-2 font-mono-code text-[11px] text-muted" aria-live="polite">
+              <span className="h-1 w-16 rounded-full bg-line overflow-hidden">
+                <span className="block h-full bg-ink transition-all" style={{ width: `${enginePct}%` }} />
+              </span>
+              Engine {enginePct}%
+            </span>
+          )}
           <button
             type="button"
             onClick={next}
@@ -147,8 +230,8 @@ type StepProps = { draft: AppSettings; patch: (p: Partial<AppSettings>) => void 
 
 function StepTitle({ title, sub }: { title: React.ReactNode; sub: string }) {
   return (
-    <div className="mb-6">
-      <h1 className="font-display text-[32px] leading-[1.1] text-ink">{title}</h1>
+    <div className="mb-5">
+      <h1 className="font-display text-[30px] leading-[1.1] text-ink">{title}</h1>
       <p className="text-[14px] text-muted mt-2 max-w-[520px]">{sub}</p>
     </div>
   );
@@ -156,21 +239,21 @@ function StepTitle({ title, sub }: { title: React.ReactNode; sub: string }) {
 
 // ------------------------------------------------------------------ 0. welcome
 
-function WelcomeStep({ accent, pet }: { accent: string; pet: string }) {
+function WelcomeStep({ accent }: { accent: string }) {
   return (
     <div>
-      <div className="text-[44px] leading-none mb-5">
-        <span className="pet pet-idle">{pet || "👋"}</span>
+      <div className="mb-5">
+        <CatMark size={56} />
       </div>
       <StepTitle
         title="Talk instead of type, anywhere on Windows."
-        sub="Hold a shortcut, speak, let go. Your words are transcribed on this PC and pasted into whatever app you're in. Let's make it yours; it takes about two minutes."
+        sub="Hold a shortcut, speak, let go. Your words are transcribed on this PC and pasted into whatever app you're in. Setup takes about a minute."
       />
       <ul className="grid grid-cols-2 gap-2.5">
         {[
           ["Private by default", "Speech never leaves your computer."],
+          ["Works everywhere", "Email, chat, docs, code editors."],
           ["Your shortcut", "Any key combo you like."],
-          ["Your look", "Notch or capsule, any color, a pet."],
           ["Your voice", "Pick how much cleanup you want."],
         ].map(([t, d]) => (
           <li key={t} className="p-3.5 rounded-xl border border-line bg-canvas">
@@ -182,6 +265,7 @@ function WelcomeStep({ accent, pet }: { accent: string; pet: string }) {
           </li>
         ))}
       </ul>
+      <p className="mt-5 text-[12px] text-faint">Press Enter to continue.</p>
     </div>
   );
 }
@@ -190,7 +274,7 @@ function WelcomeStep({ accent, pet }: { accent: string; pet: string }) {
 
 function MicStep({ device, onDevice }: { device: string; onDevice: (d: string) => void }) {
   const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
-  const [active, setActive] = useState(false);
+  const [active, setActive] = useState(true);
   const [bars, setBars] = useState<number[]>(Array(24).fill(0.1));
   const [peak, setPeak] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
@@ -236,7 +320,7 @@ function MicStep({ device, onDevice }: { device: string; onDevice: (d: string) =
 
   return (
     <div>
-      <StepTitle title="Which microphone?" sub="Pick your mic and say a few words. Audio stays on this PC." />
+      <StepTitle title="Which microphone?" sub="We're listening already: say a few words and watch the bars move. Audio stays on this PC." />
       <Field label="Input device">
         <select
           value={device}
@@ -268,7 +352,7 @@ function MicStep({ device, onDevice }: { device: string; onDevice: (d: string) =
             }`}
           >
             <Mic className="h-3.5 w-3.5" />
-            {active ? "Stop test" : "Test microphone"}
+            {active ? "Pause test" : "Test microphone"}
           </button>
           <div className="flex items-end gap-[3px] h-9 flex-1 justify-end">
             {bars.map((b, i) => (
@@ -281,8 +365,8 @@ function MicStep({ device, onDevice }: { device: string; onDevice: (d: string) =
           </div>
         </div>
         <div className="mt-3 text-[12.5px]">
-          {!active && !heard && <span className="text-muted">Click Test microphone and say “testing, one two three”.</span>}
-          {active && !heard && <span className="text-muted">Listening… speak normally.</span>}
+          {!active && !heard && <span className="text-muted">Test paused. Click Test microphone to listen again.</span>}
+          {active && !heard && <span className="text-muted">Listening… say “testing, one two three”.</span>}
           {heard && (
             <span className="inline-flex items-center gap-1.5 text-success font-medium">
               <Check className="h-3.5 w-3.5" /> Sounds great, we can hear you.
@@ -297,47 +381,24 @@ function MicStep({ device, onDevice }: { device: string; onDevice: (d: string) =
 
 // ------------------------------------------------------------------ 2. speech engine
 
-function ModelStep({
-  draft,
-  models,
-  patch,
-  onModelsChanged,
-}: StepProps & { models: ModelDescriptor[]; onModelsChanged: (m: ModelDescriptor[]) => void }) {
-  const [progress, setProgress] = useState<Record<string, number>>({});
-  const [errors, setErrors] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    listenEvent<DownloadProgressEvent>("models://download-progress", (ev) =>
-      setProgress((p) => (ev.modelId in p ? { ...p, [ev.modelId]: Math.round(ev.percent) } : p)),
-    ).then((fn) => (unlisten = fn));
-    return () => unlisten?.();
-  }, []);
-
-  async function download(id: string) {
-    setProgress((p) => ({ ...p, [id]: 1 }));
-    setErrors((e) => ({ ...e, [id]: "" }));
-    try {
-      await api.downloadModel(id, (ev) => setProgress((p) => ({ ...p, [id]: Math.round(ev.percent) })));
-      patch({ activeModelId: id, byok: { ...draft.byok, enabled: false } });
-    } catch (err) {
-      setErrors((e) => ({ ...e, [id]: String(err) }));
-    } finally {
-      setProgress((p) => {
-        const rest = { ...p };
-        delete rest[id];
-        return rest;
-      });
-      onModelsChanged(await api.listModels());
-    }
-  }
+function ModelStep({ draft, models, patch, downloads }: StepProps & { models: ModelDescriptor[]; downloads: Downloads }) {
+  const { progress, errors } = downloads;
+  const download = downloads.start;
+  const anyDownloading = Object.keys(progress).length > 0;
 
   const byok = draft.byok.enabled;
   const choose = (id: string) => patch({ activeModelId: id, byok: { ...draft.byok, enabled: false } });
 
   return (
     <div>
-      <StepTitle title="Choose a speech engine" sub="Engines run fully offline. Download one now; you can switch any time under Models." />
+      <StepTitle
+        title="Choose a speech engine"
+        sub={
+          anyDownloading
+            ? "Downloading now. Keep going; it finishes in the background and you can try it on the last step."
+            : "Engines run fully offline on your PC. You can switch any time under Models."
+        }
+      />
       <div className="space-y-2.5">
         {models.map((m) => {
           const selected = !byok && draft.activeModelId === m.id;
@@ -454,6 +515,11 @@ function ModelStep({
 // ------------------------------------------------------------------ 3. shortcut
 
 function ShortcutStep({ draft, patch }: StepProps) {
+  const prefs: { key: "launchAtLogin" | "soundCues" | "cancelWithEscape"; title: string }[] = [
+    { key: "launchAtLogin", title: "Start with Windows so the shortcut is always ready" },
+    { key: "soundCues", title: "Soft chime when recording starts and stops" },
+    { key: "cancelWithEscape", title: "Esc cancels a dictation without pasting" },
+  ];
   return (
     <div>
       <StepTitle title="Pick your shortcut" sub="Click the box and press any combination, or choose one of the suggestions." />
@@ -484,6 +550,14 @@ function ShortcutStep({ draft, patch }: StepProps) {
             ))}
           </div>
         </Field>
+        <div className="divide-y divide-subtle border border-line rounded-xl">
+          {prefs.map((r) => (
+            <div key={r.key} className="flex items-center justify-between gap-4 px-4 py-3">
+              <span className="text-[13px] text-ink">{r.title}</span>
+              <Toggle checked={draft[r.key]} onChange={(v) => patch({ [r.key]: v })} label={r.title} />
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -575,42 +649,19 @@ function WritingStep({ draft, patch }: StepProps) {
   );
 }
 
-// ------------------------------------------------------------------ 6. startup
-
-function StartupStep({ draft, patch }: StepProps) {
-  const rows: {
-    key: "launchAtLogin" | "launchMinimized" | "showCapsulePartials" | "restoreClipboard" | "soundCues" | "cancelWithEscape";
-    title: string;
-    desc: string;
-  }[] = [
-    { key: "launchAtLogin", title: "Start BetterWispr when I sign in to Windows", desc: "So your shortcut is always ready." },
-    { key: "launchMinimized", title: "Start quietly in the system tray", desc: "No window on startup; open it from the tray icon." },
-    { key: "showCapsulePartials", title: "Show live captions while I talk", desc: "Words appear in the overlay as you speak (Parakeet)." },
-    { key: "restoreClipboard", title: "Put my clipboard back after pasting", desc: "Whatever you had copied is restored after the text is pasted." },
-    { key: "soundCues", title: "Play a soft chime when recording starts and stops", desc: "Handy when you're not looking at the screen." },
-    { key: "cancelWithEscape", title: "Press Esc to cancel a dictation", desc: "Throws the recording away without pasting." },
-  ];
-  return (
-    <div>
-      <StepTitle title="A few last preferences" sub="All of these can be changed later in Settings." />
-      <div className="divide-y divide-subtle border border-line rounded-xl">
-        {rows.map((r) => (
-          <div key={r.key} className="flex items-center justify-between gap-4 p-4">
-            <span>
-              <span className="block text-[13.5px] font-medium text-ink">{r.title}</span>
-              <span className="block text-[12px] text-muted">{r.desc}</span>
-            </span>
-            <Toggle checked={draft[r.key]} onChange={(v) => patch({ [r.key]: v })} label={r.title} />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 // ------------------------------------------------------------------ 7. try it
 
-function TryStep({ draft }: { draft: AppSettings }) {
+function TryStep({
+  draft,
+  engineReady,
+  enginePct,
+  engineName,
+}: {
+  draft: AppSettings;
+  engineReady: boolean;
+  enginePct?: number;
+  engineName?: string;
+}) {
   const [text, setText] = useState("");
   const [phase, setPhase] = useState<DictationStatusPayload["phase"]>("idle");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -669,6 +720,28 @@ function TryStep({ draft }: { draft: AppSettings }) {
             : "Click in the box, press your shortcut, say a sentence, then press it again. Your words land right here."
         }
       />
+      {!engineReady && (
+        <div className="mb-3 p-3 rounded-xl border border-line bg-canvas text-[12.5px] text-muted flex items-center gap-3" aria-live="polite">
+          {enginePct !== undefined ? (
+            <>
+              <span className="flex-1">
+                Finishing the download of {engineName ?? "your speech engine"}. Dictation works as soon as it reaches 100%.
+              </span>
+              <span className="h-1.5 w-24 rounded-full bg-line overflow-hidden">
+                <span className="block h-full bg-ink transition-all" style={{ width: `${enginePct}%` }} />
+              </span>
+              <span className="font-mono-code text-[11px]">{enginePct}%</span>
+            </>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-warn">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              {draft.byok.enabled
+                ? "Add your API key on the Speech engine step, or dictation can't start."
+                : "No speech engine is downloaded yet. Go back to Speech engine and download one."}
+            </span>
+          )}
+        </div>
+      )}
       <textarea
         ref={areaRef}
         value={text}

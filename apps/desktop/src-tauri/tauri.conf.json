@@ -62,7 +62,7 @@
     ],
     "windows": {
       "webviewInstallMode": {
-        "type": "downloadBootstrapper"
+        "type": "embedBootstrapper"
       },
       "nsis": {
         "installMode": "currentUser"
@@ -70,6 +70,13 @@
     },
     "resources": [
       "runtimes/**/*"
-    ]
+    ],
+    "publisher": "Sumit Sharma",
+    "copyright": "Copyright \u00a9 2026 Sumit Sharma and BetterWispr contributors. Apache License 2.0.",
+    "category": "Productivity",
+    "shortDescription": "Offline voice dictation for Windows",
+    "longDescription": "BetterWispr turns speech into clean text in any Windows app. Speech recognition runs locally on your PC; nothing is uploaded.",
+    "homepage": "https://github.com/sumitttt4/betterwispr-win",
+    "license": "Apache-2.0"
   }
 }
