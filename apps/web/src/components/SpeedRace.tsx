@@ -37,7 +37,7 @@ export function SpeedRace() {
               Speed Benchmark
             </p>
             <h2 className="font-display text-[40px] md:text-[50px] leading-[1.06] text-fg">
-              3.7x faster than typing.
+              3.7x faster <span className="text-muted">than typing.</span>
             </h2>
           </div>
 

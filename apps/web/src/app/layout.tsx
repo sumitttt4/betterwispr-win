@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
-import { GeistSerif } from "geist/font/serif/variable";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -19,9 +18,10 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`dark ${GeistSans.variable} ${GeistSerif.variable} ${GeistMono.variable}`}
+      className={`dark ${GeistSans.variable} ${GeistMono.variable}`}
     >
       <head>
+        <link rel="preload" href="/fonts/LiberationSerif-Regular.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         {/* Set the theme before paint: saved choice, else the OS preference. */}
         <script
           dangerouslySetInnerHTML={{

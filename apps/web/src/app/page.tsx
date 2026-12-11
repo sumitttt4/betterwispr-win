@@ -118,11 +118,11 @@ export default function HomePage() {
 
             <h1
               id="hero-title"
-              className="font-display text-[56px] sm:text-[72px] lg:text-[84px] leading-[1.0] tracking-[-0.02em] text-fg max-w-[780px] mx-auto"
+              className="font-display text-[56px] sm:text-[72px] lg:text-[84px] leading-[1.04] text-fg max-w-[780px] mx-auto"
             >
               Speak it messy.
               <br />
-              Send it clean.
+              <span className="text-muted">Send it clean.</span>
             </h1>
 
             <p className="text-[16px] sm:text-[18px] leading-relaxed text-fg-soft max-w-[560px] mx-auto mt-6">
@@ -198,7 +198,7 @@ export default function HomePage() {
               Zero accounts · Zero subscriptions · Zero cloud audio
             </p>
             <h2 className="font-display text-[48px] sm:text-[64px] leading-[1.02] text-white">
-              Your words stay on your PC.
+              Your words stay <span className="text-white/60">on your PC.</span>
             </h2>
             <p className="text-[16px] text-white/80 max-w-[460px] mt-5 leading-relaxed">
               Install BetterWispr for Windows in a minute. Free and open source under Apache 2.0.
