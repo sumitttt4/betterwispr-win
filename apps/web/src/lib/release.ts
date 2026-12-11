@@ -14,11 +14,11 @@ export interface ReleaseInfo {
 
 /** Used until GitHub answers (and if it can't be reached). */
 export const FALLBACK_RELEASE: ReleaseInfo = {
-  version: "0.2.0",
-  exeName: "BetterWispr_0.2.0_x64-setup.exe",
-  exeUrl: `https://github.com/${REPO}/releases/download/v0.2.0/BetterWispr_0.2.0_x64-setup.exe`,
-  msiUrl: `https://github.com/${REPO}/releases/download/v0.2.0/BetterWispr_0.2.0_x64_en-US.msi`,
-  tagUrl: `https://github.com/${REPO}/releases/tag/v0.2.0`,
+  version: "0.2.1",
+  exeName: "BetterWispr_0.2.1_x64-setup.exe",
+  exeUrl: `https://github.com/${REPO}/releases/download/v0.2.1/BetterWispr_0.2.1_x64-setup.exe`,
+  msiUrl: `https://github.com/${REPO}/releases/download/v0.2.1/BetterWispr_0.2.1_x64_en-US.msi`,
+  tagUrl: `https://github.com/${REPO}/releases/tag/v0.2.1`,
 };
 
 type Asset = { name: string; browser_download_url: string };
