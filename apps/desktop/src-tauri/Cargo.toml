@@ -1,6 +1,6 @@
 [package]
 name = "betterwispr-win"
-version = "0.2.1"
+version = "0.2.2"
 description = "Offline-first local voice dictation for Windows"
 authors = ["BetterWispr Contributors"]
 license = "Apache-2.0"
