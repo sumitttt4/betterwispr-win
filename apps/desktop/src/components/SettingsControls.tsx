@@ -197,6 +197,13 @@ export function WakeWordSection({ settings, save }: { settings: AppSettings; sav
           />
         </Row>
 
+        <Row
+          title="Send to the DeskWidgets notch"
+          desc="If DeskWidgets is running, what you say after the wake word goes to its notch: “Ask Codex to fix the build”, “Add task ship v1 tomorrow”, “Start a 50 minute focus”. Otherwise it's pasted as usual."
+        >
+          <Toggle checked={settings.wakeToNotch} onChange={(v) => save({ wakeToNotch: v })} label="Send to the DeskWidgets notch" />
+        </Row>
+
         <div className="flex items-start gap-2 text-[12.5px]" aria-live="polite">
           {heard ? (
             <span className="inline-flex items-center gap-1.5 text-success font-medium">

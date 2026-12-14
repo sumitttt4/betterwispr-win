@@ -3,6 +3,7 @@ pub mod cleanup;
 pub mod formatting;
 pub mod injector;
 pub mod meeting;
+pub mod notch;
 pub mod sounds;
 pub mod storage;
 pub mod transcribe;
@@ -72,6 +73,8 @@ pub struct AppState {
     /// Hands-free wake word listener, when turned on.
     pub wake: Mutex<Option<wake::WakeListener>>,
     pub wake_status: Mutex<WakeStatus>,
+    /// Set while a wake word dictation is going to the DeskWidgets notch instead of the cursor.
+    pub notch_route: Mutex<Option<notch::NotchLink>>,
 }
 
 /// What the wake word is doing, for Settings.
@@ -110,6 +113,7 @@ impl AppState {
             capture_seq: AtomicU64::new(0),
             wake: Mutex::new(None),
             wake_status: Mutex::new(WakeStatus::default()),
+            notch_route: Mutex::new(None),
         }
     }
 }
@@ -530,7 +534,31 @@ fn begin_capture_with(app: &AppHandle, state: &AppState, hands_free: bool) -> Re
     }
     let seq = state.capture_seq.fetch_add(1, Ordering::SeqCst) + 1;
 
-    show_capsule_no_focus(app, &settings);
+    // Wake word + DeskWidgets running: the notch shows this dictation and acts on it.
+    let route = if hands_free && settings.wake_to_notch { notch::find() } else { None };
+    if let Ok(mut g) = state.notch_route.lock() {
+        *g = route.clone();
+    }
+    match route {
+        Some(link) => {
+            // Check the notch is really there; if not, fall back to our own overlay.
+            let app_check = app.clone();
+            let settings_check = settings.clone();
+            tauri::async_runtime::spawn(async move {
+                if notch::is_listening(&link).await {
+                    notch::send_state(&link, "listening", 0.0).await;
+                } else {
+                    let st = app_check.state::<AppState>();
+                    if let Ok(mut g) = st.notch_route.lock() {
+                        *g = None;
+                    }
+                    let handle = app_check.clone();
+                    let _ = app_check.run_on_main_thread(move || show_capsule_no_focus(&handle, &settings_check));
+                }
+            });
+        }
+        None => show_capsule_no_focus(app, &settings),
+    }
     emit_status(
         app,
         DictationStatusPayload {
@@ -555,6 +583,7 @@ fn begin_capture_with(app: &AppHandle, state: &AppState, hands_free: bool) -> Re
     let heard_voice = Arc::new(AtomicBool::new(false));
     let last_voice_ms = Arc::new(AtomicU64::new(0));
     let fired = Arc::new(AtomicBool::new(false));
+    let last_level_ms = Arc::new(AtomicU64::new(0));
     let device = if settings.input_device == "default" {
         None
     } else {
@@ -571,6 +600,20 @@ fn begin_capture_with(app: &AppHandle, state: &AppState, hands_free: bool) -> Re
         let quiet = silence_ms > 0
             && heard_voice.load(Ordering::Relaxed)
             && elapsed.saturating_sub(last_voice_ms.load(Ordering::Relaxed)) >= silence_ms;
+        // Mic level for the notch's waveform, about 10 times a second.
+        if elapsed.saturating_sub(last_level_ms.load(Ordering::Relaxed)) >= 100 {
+            last_level_ms.store(elapsed, Ordering::Relaxed);
+            let link = app_for_rms
+                .state::<AppState>()
+                .notch_route
+                .lock()
+                .ok()
+                .and_then(|g| g.clone());
+            if let Some(link) = link {
+                let level = (rms_payload.rms * 6.0).min(1.0);
+                tauri::async_runtime::spawn(async move { notch::send_state(&link, "listening", level).await });
+            }
+        }
         let _ = app_for_rms.emit("dictation://rms", rms_payload);
         if (too_long || quiet) && !fired.swap(true, Ordering::SeqCst) {
             let still_current =
@@ -599,6 +642,18 @@ fn begin_capture_with(app: &AppHandle, state: &AppState, hands_free: bool) -> Re
     }
 }
 
+/// Takes the notch route for the dictation that just ended (if it was going to the notch).
+fn take_notch_route(state: &AppState) -> Option<notch::NotchLink> {
+    state.notch_route.lock().ok().and_then(|mut g| g.take())
+}
+
+/// Tells the notch the dictation ended without anything to send.
+fn notch_idle(route: &Option<notch::NotchLink>) {
+    if let Some(link) = route.clone() {
+        tauri::async_runtime::spawn(async move { notch::send_state(&link, "idle", 0.0).await });
+    }
+}
+
 /// Throws the current recording away (Esc while recording).
 fn cancel_capture(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
@@ -607,6 +662,7 @@ fn cancel_capture(app: AppHandle) {
             return;
         }
         disarm_cancel_key(&app);
+        notch_idle(&take_notch_route(&state));
         let handle = state.recorder.lock().ok().and_then(|mut g| g.take());
         if let Ok(mut g) = state.active_context.lock() {
             *g = None;
@@ -643,6 +699,7 @@ fn finish_capture_and_transcribe(app: AppHandle) {
             return;
         }
         disarm_cancel_key(&app);
+        let route = take_notch_route(&state);
 
         let settings = state
             .storage
@@ -669,6 +726,9 @@ fn finish_capture_and_transcribe(app: AppHandle) {
         if settings.sound_cues && handle.is_some() {
             sounds::play(Cue::Stop, settings.sound_volume);
         }
+        if let Some(link) = route.clone() {
+            tauri::async_runtime::spawn(async move { notch::send_state(&link, "thinking", 0.0).await });
+        }
         emit_status(
             &app,
             DictationStatusPayload {
@@ -686,16 +746,19 @@ fn finish_capture_and_transcribe(app: AppHandle) {
                 Ok(Err(err)) => {
                     emit_status(&app, error_status(format!("Audio stop error: {err}")));
                     hide_capsule_delayed(app.clone(), 2000);
+                    notch_idle(&route);
                     return;
                 }
                 Err(err) => {
                     emit_status(&app, error_status(format!("Audio stop error: {err}")));
                     hide_capsule_delayed(app.clone(), 2000);
+                    notch_idle(&route);
                     return;
                 }
             },
             None => {
                 hide_capsule_delayed(app.clone(), 250);
+                notch_idle(&route);
                 return;
             }
         };
@@ -704,6 +767,7 @@ fn finish_capture_and_transcribe(app: AppHandle) {
         if captured.duration_ms < 180 || captured.samples_16k.len() < 1600 {
             emit_status(&app, status("idle"));
             hide_capsule_delayed(app.clone(), 150);
+            notch_idle(&route);
             return;
         }
 
@@ -720,6 +784,7 @@ fn finish_capture_and_transcribe(app: AppHandle) {
             Err(err) => {
                 emit_status(&app, error_status(err.to_string()));
                 hide_capsule_delayed(app.clone(), 3000);
+                notch_idle(&route);
                 return;
             }
         };
@@ -727,6 +792,7 @@ fn finish_capture_and_transcribe(app: AppHandle) {
         if raw_output.text.trim().is_empty() {
             emit_status(&app, status("idle"));
             hide_capsule_delayed(app.clone(), 200);
+            notch_idle(&route);
             return;
         }
 
@@ -757,6 +823,7 @@ fn finish_capture_and_transcribe(app: AppHandle) {
                 },
             );
             hide_capsule_delayed(app.clone(), settings.overlay_hold_ms as u64);
+            notch_idle(&route);
             return;
         }
 
@@ -802,6 +869,26 @@ fn finish_capture_and_transcribe(app: AppHandle) {
 
         if let Ok(mut last) = state.last_text.lock() {
             *last = Some(final_text.clone());
+        }
+
+        // Wake word request for the notch: hand it over instead of pasting.
+        if let Some(link) = route.clone() {
+            if notch::send_text(&link, &final_text).await {
+                emit_status(
+                    &app,
+                    DictationStatusPayload {
+                        phase: "pasted".into(),
+                        partial_text: final_text,
+                        message: Some("Sent to your notch".into()),
+                        app_exe: Some(fg_ctx.exe_name),
+                        style: Some(fg_ctx.style),
+                    },
+                );
+                hide_capsule_delayed(app.clone(), 150);
+                return;
+            }
+            // Notch didn't take it: show our overlay and paste as usual.
+            show_capsule_no_focus(&app, &settings);
         }
 
         if settings.add_trailing_space && !final_text.ends_with(char::is_whitespace) {

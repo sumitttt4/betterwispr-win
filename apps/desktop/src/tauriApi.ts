@@ -69,6 +69,7 @@ let previewSettings: AppSettings = {
   wakeWordEnabled: false,
   wakeWord: "Hey Wispr",
   wakeWordSensitivity: 3,
+  wakeToNotch: true,
   maxRecordingSecs: 300,
   soundCues: true,
   soundVolume: 40,

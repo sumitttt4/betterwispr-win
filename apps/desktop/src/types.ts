@@ -55,6 +55,7 @@ export interface AppSettings {
   wakeWordEnabled: boolean;
   wakeWord: string;
   wakeWordSensitivity: number;
+  wakeToNotch: boolean;
   maxRecordingSecs: number;
   soundCues: boolean;
   soundVolume: number;

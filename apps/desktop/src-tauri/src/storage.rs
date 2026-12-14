@@ -141,6 +141,9 @@ pub struct AppSettings {
     pub wake_word: String,
     /// 1 (fewer false starts) to 5 (catches quieter or faster speech).
     pub wake_word_sensitivity: u8,
+    /// When the DeskWidgets notch is running, wake word requests go to it (Claude Code,
+    /// Codex, tasks, focus) instead of being pasted. Hotkey dictation always pastes.
+    pub wake_to_notch: bool,
 
     // --- Output ---
     /// Append a space after each dictation so the next one doesn't run into it.
@@ -276,6 +279,7 @@ impl Default for AppSettings {
             wake_word_enabled: false,
             wake_word: "Hey Wispr".into(),
             wake_word_sensitivity: 3,
+            wake_to_notch: true,
             add_trailing_space: false,
             numbers_as_digits: false,
             spoken_emoji: false,
